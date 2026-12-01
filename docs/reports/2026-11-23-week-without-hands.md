@@ -511,7 +511,8 @@ rule. **Recommended: raise it to $200 a month,** by about 20 December; nothing i
 
 ### Your look
 
-About 10 minutes, on test's dev server (running now). Test's week 6 is a week nobody picked: 28 lessons the app wrote,
+About 10 minutes, on test's dev server (running now). **Wrong** (Brandon, at the look): a real read of a week is about
+two hours; see *Your look: passed* below. Test's week 6 is a week nobody picked: 28 lessons the app wrote,
 built through the Sunday route, Monday 7 to Sunday 13 December. Four of its credit lines read wrong; they are my
 check 5's, fixed for every lesson from now, and not part of these.
 
@@ -531,6 +532,71 @@ After the look, stop 3 is `/wwc:release`'s: M1 before the push, then the push to
 6 (the table above).
 
 Size: about 1.6 hours (0.8 before the stop, 0.8 since go), on a job sized at 8.
+
+At the last stop, type `/wwc:close` to close and hold, or `/wwc:release` to close and release; either, typed clean, is
+your go for the look; name a failure without it.
+
+## Your look: passed (30 Nov, 22:20)
+
+Brandon's words, as given:
+
+> The look: 1 pass, on a five-minute read, not a full one; a real read of a week is about two hours, so "about ten
+> minutes" was wrong and the report should say so. 2 pass, nothing seen that is wrong. 3 pass.
+
+**The estimate was wrong.** I wrote "about 10 minutes" because the method caps *Your look* at ten. I fitted the
+estimate to the cap, not to the read. Check 1 asks for a judgment on a week's lessons, and that is about two hours.
+A line for the close: a check that is a week's read is said as two hours, or cut, never squeezed to fit.
+
+**A decision, standing from tonight,** for the close to record with what it replaces (18 Oct: live-database commands
+and money are run by Brandon's hand). Brandon, 30 Nov 2026: "my approval to proceed should be sufficient for code to
+go. if they hit a barrier they can't get through an e-stop is always around".
+
+- A planned stop still comes before any live command. The report says what will run, what it touches and what it
+  must print.
+- On Brandon's go, Code runs the commands itself. It checks each one against the report, and stops as an emergency
+  on anything different.
+- The tap on Looks good is never Code's.
+- If a command is refused, it is not tried another way: Code stops and names it.
+
+### Stop 3, as it now runs
+
+Your `/wwc:release` is the go. The close's records come first, then these, in order, from this checkout. Every
+command below except the push touches **LIVE**. None is on the deny list, and none reads a secret in its text.
+The table at *Week 6 on live, by hand* above said "all your hand". This replaces it.
+
+| | Who | Command | Must print | How it is undone |
+|---|---|---|---|---|
+| M1 | Code | `npm run db:push:live -- --yes` | `Target: LIVE`; the CLI applies `20261123000000_lessons_runs` and nothing else; "Finished supabase db push." | A migration putting the old check back. Nothing a child sees. |
+| Push | Code | `git push origin phase-4-wonder-wall:main` | A fast-forward from `eef7b90`; then Vercel's deploy of that commit, success; the migrations run on `main` green | A revert on `main`, or Vercel's previous deploy promoted. The firings' spend is not returned. |
+| M2a | Code | `npm run lessons:write:live -- --week 6 --plan` | `Target: LIVE`; "Week 6, starting 2026-11-30: 4 tiles a day (no Puzzle: the trading boat is here); no theme."; "Open: 28 day-slots" | Nothing to undo: it spends nothing. |
+| M2 | Code | `npm run lessons:write:live -- --week 6` | Each lesson as written; "Done: every day of week 6 has its short lessons."; about $12, never past $25 | The lessons' rows deleted. About $12 spent, not returned. Nothing reaches a child. |
+| M3a | Code | `npm run week:build:live -- --week 6 --plan` | `Target: LIVE`; "Week 6: short lessons: starting 2026-11-30, 7 days."; "No Puzzle cards"; seven days, each with look, wonder, listen and then | Nothing to undo: it spends nothing. |
+| M3 | Code | `npm run week:build:live -- --week 6` | The gate's counts at the end; about $11.50, under $25 | `--rebuild`, or the week deleted, before the tap. Money not returned. The cards wait in review; the gate checks every one (rule 5). |
+| M4 | **Brandon** | live's `/parent`, the week page: read it, then the Looks-good tap | | Taken back to review until Monday midnight. |
+
+- **What Code stops on, as an emergency:** any line above that differs; a refusal of any command; M1 applying
+  anything but the one migration; a fault in M2 or M3; any run nearing $25. A Vercel deploy that fails stops before
+  M2a.
+- **Run again, once, by plan:** if M2 ends on "four rounds in a row wrote nothing", I run M2 again; it writes only
+  what is still open. If it ends that way a second time, that is an emergency stop, naming the day-slots left open.
+- **Checked on test:**
+  - M1's migration: the workflow, run 45348069150, green.
+  - M2: the script wrote test's 7 open day-slots ($3.19), with `--plan` first.
+  - M3: test's week 6 was built through the Sunday route ($11.34). Tonight at 22:17 on test, `week:build -- --week 6
+    --plan` printed "Week 6: short lessons: starting 2026-12-07, 7 days." and "No Puzzle cards…", with seven days of
+    four lessons.
+  - Not on test: the hand build of a week with no theme. It calls the same `buildDays` as the route, all seven days at
+    once, as weeks 4 and 5 were built on live.
+- **The time:** about 5 minutes for M1 and the deploy, 20 for M2, 10 to 15 for M3. Run tonight, the week waits in
+  review by about midnight. Tapped before 3 am, the 3 am firing makes Tuesday's lines too, because it reads the
+  family's live week. Tapped after, Tuesday's first "Read it to me" on each card waits 4 to 5 seconds.
+- **The money:** about $23.50 on live, inside December's $150.
+- **After M3:** the firings write week 7 (from 7 December) through the week, and Sunday 6 December builds it with
+  nobody's hands.
+
+The dev server on test is still running. I stop it before the close's checks.
+
+Size: about 1.7 hours on a job sized at 8.
 
 At the last stop, type `/wwc:close` to close and hold, or `/wwc:release` to close and release; either, typed clean, is
 your go for the look; name a failure without it.
