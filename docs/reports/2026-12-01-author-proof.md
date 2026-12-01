@@ -337,3 +337,38 @@ Then your second `/usage` reading, with the first.
 
 At the last stop, type `/wwc:close` to close and hold, or `/wwc:release` to close and release; either, typed clean, is
 your go for the look; name a failure without it.
+
+## Your look: Brandon's words (08:35)
+
+Brandon: "The look. Check 1, the ten pairs in order: B, A, A, B, B, B, =, =, A, A. Check 2: pass, "those are fine
+lessons". Check 3: pass, nothing wrong. The /usage readings: the first was not taken; the second, at 08:35, is 7% of the
+week used (all models), 8% on the top model, and that covers everything since the week began on Sunday night, last
+night's job and release included."
+
+**Check 1, the blind pairs, scored against the key** (`quark-author\blind-pairs-key.json`, seed 1201):
+
+| Pair | Tile, child, layer | Pick | Writer |
+|---|---|---|---|
+| 1 | Wonder, Kiddo, layer 4 (tile not imported) | B | API |
+| 2 | Listen, Kiddo, layer 2 | A | session |
+| 3 | Then, Bug, layer 1 (tile not imported) | A | API |
+| 4 | Then, Kiddo, layer 2 (tile not imported) | B | session |
+| 5 | Wonder, Kiddo, layer 1 (tile not imported) | B | API |
+| 6 | Look, Kiddo, layer 1 | B | API |
+| 7 | Wonder, Bug, layer 2 (tile not imported) | = | no difference |
+| 8 | Look, Bug, layer 4 | = | no difference |
+| 9 | Listen, Bug, layer 3 | A | API |
+| 10 | Listen, Bug, layer 4 | A | API |
+
+- **The API's card 6, the session's 2, no difference 2.** The same split holds on the imported tiles alone (API 3,
+  session 1, none 1) and on the two tiles not imported (API 3, session 1, none 1).
+- **Stop 1's line "the API's card is picked in 6 or more of the 10 pairs" is reached, exactly.** With the comparison
+  day's fact-check line (table 5), two of the do-not-build lines are crossed; the other three hold.
+- The day writer ran on Sonnet 5.5 at medium, where the API writes chains on Opus 5.5 and cards on Sonnet 5.5. Stop 1
+  named the next try if the pairs went against it: Opus for the chains.
+
+**Check 2:** pass ("those are fine lessons"). **Check 3:** pass, nothing wrong.
+
+**The `/usage` readings:** the first was not taken. The second, 7% of the week on all models and 8% on the top model,
+covers everything since Sunday night, last night's job and release included, so it does not separate this job or the
+run. The run's own load stays table 1: $12.96 at API prices for the day.
