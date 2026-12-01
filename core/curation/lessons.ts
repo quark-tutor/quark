@@ -185,10 +185,11 @@ const isWritten = (r: Written | Missed): r is Written => "key" in r;
 
 // Write the given tiles' next lessons side by side, under the lessons.write lock, and record the round: a start row,
 // then an end row naming each lesson written (key, tile, day, title, holiday) and each tile missed with why. No row
-// names a child. `by` says which firing wrote: the lesson firings, or a Sunday firing writing what its day lacks.
+// names a child. `by` says which firing wrote: the lesson firings, a Sunday firing writing what its day lacks, or a run by
+// hand (scripts/lessons-write.mts: a week the firings do not aim at, such as one already begun).
 export async function writeRound<C extends Candidate>(
   deps: RoundDeps<C>,
-  input: { familyId: string; names: string[]; week: number; gaps: Gap[]; start: string; deadline: number; by: "lessons" | "sunday"; onlyDay?: number },
+  input: { familyId: string; names: string[]; week: number; gaps: Gap[]; start: string; deadline: number; by: "lessons" | "sunday" | "hand"; onlyDay?: number },
 ): Promise<RoundResult> {
   const clean = (s: string) => scrubNames(s, input.names);
   const gaps = input.onlyDay === undefined ? input.gaps : input.gaps.filter((g) => g.day === input.onlyDay);

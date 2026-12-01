@@ -35,6 +35,7 @@
 //   npm run fixture -- boat <n> money <m>   set child n's money to m, so the look can reach a boat's price (check 11)
 //   npm run fixture -- boat <n> reset       start child n's trading boat over: his game and its log are deleted
 //   npm run fixture -- boat <n> log         child n's trading log, as /parent shows it
+//   npm run fixture -- tries [n]            why the app's writer did not use each idea it tried, in its last n rounds (6)
 //   npm run fixture -- lessons              the library: the file's lessons and the app's (docs/week-without-hands-slice.md),
 //                                           how many no week has used per tile, and each lesson the app wrote, with its items
 //   npm run fixture -- no-pick <week>       put test where live is on a Saturday nobody picked: the family's latest week is
@@ -575,6 +576,13 @@ if (command === "show") {
       if (g.sailing) console.log(`  Sailing on the ${g.sailing.good} rumor to ${g.sailing.island}, at $${g.sailing.price}.`);
     }
   }
+} else if (command === "tries") {
+  // Why the app's writer did not use each idea, in its last rounds: the lessons.write end rows (no row names a child).
+  const rows = must(
+    await db.from("audit_log").select("created_at, target").eq("family_id", familyId).eq("action", "lessons.write").eq("target->>outcome", "wrote").order("created_at", { ascending: false }).limit(Number(arg ?? 6)),
+    "audit_log",
+  ) as { created_at: string; target: { missed?: { slot: string; day: number; tried: { title: string; why: string }[] }[] } }[];
+  for (const r of rows) for (const m of r.target.missed ?? []) for (const t of m.tried) console.log(`${r.created_at.slice(0, 16)} day ${m.day} ${m.slot}: ${t.title}\n    ${t.why}`);
 } else if (command === "lessons") {
   const rows = must(await db.from("plan_topics").select("id, key, slot, title, subject, position, sources").eq("kind", "short").eq("grade_band", "2-3").order("position"), "plan_topics") as {
     id: string;

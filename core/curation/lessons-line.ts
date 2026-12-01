@@ -30,7 +30,8 @@ export function lessonsSummary(rows: CronRow[], timeZone: string): LessonsSummar
   const rounds = starts
     .filter((s) => s.target.week === week)
     .map((start) => ({ start, end: rows.find((r) => r.target.started === start.id && r.target.outcome !== "started") }));
-  const weekStart = rounds.map((r) => r.start.target.start).find((s): s is string => typeof s === "string") ?? null;
+  // The latest round's first day: a week no Sunday built moves on a week, and a week built by hand keeps its own.
+  const weekStart = [...rounds].reverse().map((r) => r.start.target.start).find((s): s is string => typeof s === "string") ?? null;
   const lessons = rounds
     .flatMap((r) => (r.end?.target.outcome === "wrote" ? ((r.end.target.lessons as LessonRow[] | undefined) ?? []) : []))
     .map((l) => ({ ...l, date: weekStart ? addDays(weekStart, l.day - 1) : null }))
@@ -57,7 +58,7 @@ export function lessonsSummary(rows: CronRow[], timeZone: string): LessonsSummar
   const tries = rounds
     .map(({ start, end }) => ({
       at: whenWords(start.created_at, timeZone),
-      by: start.target.by === "sunday" ? "Sunday's build" : "the lesson writer",
+      by: start.target.by === "sunday" ? "Sunday's build" : start.target.by === "hand" ? "a run by hand" : "the lesson writer",
       outcome: end ? String(end.target.outcome) : "didn't finish",
       written: ((end?.target.lessons as LessonRow[] | undefined) ?? []).length,
       cost: Number(end?.target.cost ?? 0),

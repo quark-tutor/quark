@@ -229,7 +229,8 @@ export function makeRoundDeps(db: SupabaseClient, ai: { complete: typeof complet
       const urls: { url: string; templates?: string[] }[] = [];
       for (const s of idea.searches.slice(0, 3)) {
         try {
-          if (audio || s.source === "commons") urls.push(...(await searchCommons(s.query, audio ? "audio" : "image")));
+          // A recording search reads more hits: public-domain recordings often sit below CC BY-SA ones (30 Nov 2026).
+          if (audio || s.source === "commons") urls.push(...(await searchCommons(s.query, audio ? "audio" : "image", audio ? 8 : 4)));
           else if (s.source === "met") urls.push(...(await searchMet(s.query)).map((url) => ({ url })));
           else urls.push(...(await searchAic(s.query)).map((url) => ({ url })));
         } catch {

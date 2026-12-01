@@ -266,4 +266,17 @@ describe("the line on /parent", () => {
     expect(lessonsSummary([s1, e1], TZ)!.line).toMatch(/The try on Tuesday at 1:01 am failed: the model call failed\.$/);
     expect(lessonsSummary([], TZ)).toBeNull();
   });
+
+  it("dates the week by its latest round, and names a run by hand", () => {
+    // Week 6 begun with no week built: a firing wrote for it as the week after (from 7 Dec), then a run by hand wrote
+    // for it as the week begun (from 30 Nov), which is the week it is built as.
+    const s1 = row("2026-12-01T03:00:00Z", { start: "2026-12-07", open: 3, by: "lessons" });
+    const e1 = row("2026-12-01T03:04:00Z", { outcome: "wrote", started: s1.id, lessons: [lesson("look", 1, "Prints")], cost: 0.4 });
+    const s2 = row("2026-12-01T19:00:00Z", { start: "2026-11-30", open: 2, by: "hand" });
+    const e2 = row("2026-12-01T19:05:00Z", { outcome: "wrote", started: s2.id, lessons: [lesson("then", 2, "Fables"), lesson("look", 2, "Maps")], cost: 0.8 });
+    const summary = lessonsSummary([s1, e1, s2, e2], TZ)!;
+    expect(summary.line).toMatch(/^Short lessons for week 6 \(from Mon, Nov 30\): all 3 written by the app/);
+    expect(summary.tries.map((t) => t.by)).toEqual(["a run by hand", "the lesson writer"]);
+    expect(summary.lessons.map((l) => l.date)).toEqual(["2026-11-30", "2026-12-01", "2026-12-01"]);
+  });
 });
