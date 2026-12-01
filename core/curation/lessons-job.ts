@@ -4,7 +4,7 @@
 // each firing counts only its own spend. Relative imports with extensions, as week-job.ts has.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { credit, type Credit } from "../content/credit.ts";
+import { credit, creditProblem, type Credit } from "../content/credit.ts";
 import { flagItem } from "../content/flag.ts";
 import { isOpenLicense } from "../content/rule.ts";
 import { retryOnce, searchAic, searchCommons, searchMet, usPublicDomainRecording, wikipediaArticles, type Reference } from "../content/search.ts";
@@ -46,16 +46,6 @@ function must<R extends Reply>(r: R, what: string): NonNullable<R["data"]> {
 }
 
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
-
-// A credit line that would read wrong under the picture: the writer skips such a candidate (tonight's Found, not
-// built 2, met only where the app's own writing meets it).
-export function creditProblem(c: Credit): string | null {
-  const all = [c.title, ...c.lines].join(" | ");
-  if (/QS:|P\d{3,}/.test(all)) return "Wikidata codes in its credit line";
-  if (/(unknown author)\s*\1/i.test(all)) return "a doubled \"Unknown author\"";
-  if (c.title.length > 160) return "a title too long to credit";
-  return null;
-}
 
 // The item as the writer reads it: what its source says, and its credit line.
 function recordOf(source: string, item: FetchedItem, lines: string[]): string {

@@ -71,3 +71,20 @@ export function credit(item: CreditInput): Credit {
   ].filter((l): l is string => !!l);
   return { title: item.title, lines };
 }
+
+// A credit line that would read wrong under the picture: the app's lesson writer skips such a candidate
+// (core/curation/lessons-job.ts; docs/week-without-hands-slice.md). Test's week 6 (30 Nov 2026) added the last three: four of its 28 first cards credited a Commons upload as the maker
+// or the date, a description as the maker, and 2014 for a print of about 1855.
+export function creditProblem(c: Credit): string | null {
+  const all = [c.title, ...c.lines].join(" | ");
+  if (/QS:|P\d{3,}/.test(all)) return "Wikidata codes in its credit line";
+  if (/(unknown author)\s*\1/i.test(all)) return "a doubled \"Unknown author\"";
+  if (c.title.length > 160) return "a title too long to credit";
+  const maker = c.lines.length > 1 ? c.lines[0] : ""; // the maker and date line, when there is one beside the source's
+  if (/\b(transferred|uploaded|reworked|retouched|cropped)\s+(by|from)\b|\bnot given\b/i.test(maker)) return "the file's upload in its credit line, not the maker";
+  if (/[a-z]{3,}\.\s+[A-Z][a-z]/.test(maker)) return "a description in its credit line where the maker goes";
+  const named = c.title.match(/\b(?:c\.?\s?)?(1[0-8]\d\d)\b/);
+  const dated = maker.match(/\b((?:19|20)\d\d)-\d\d-\d\d\b/);
+  if (named && dated && Number(dated[1]) >= 1990) return `a date of ${dated[1]} for a picture the title dates ${named[1]}: the upload, not the picture`;
+  return null;
+}

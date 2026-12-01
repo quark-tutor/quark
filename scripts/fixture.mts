@@ -35,6 +35,7 @@
 //   npm run fixture -- boat <n> money <m>   set child n's money to m, so the look can reach a boat's price (check 11)
 //   npm run fixture -- boat <n> reset       start child n's trading boat over: his game and its log are deleted
 //   npm run fixture -- boat <n> log         child n's trading log, as /parent shows it
+//   npm run fixture -- week-check <week>    a week's checks with a known answer: days, tiles, Puzzle, each first card's item and credit
 //   npm run fixture -- tries [n]            why the app's writer did not use each idea it tried, in its last n rounds (6)
 //   npm run fixture -- lessons              the library: the file's lessons and the app's (docs/week-without-hands-slice.md),
 //                                           how many no week has used per tile, and each lesson the app wrote, with its items
@@ -574,6 +575,45 @@ if (command === "show") {
       console.log(`Child ${arg}: $${g.money}, a ${g.space}-crate boat, on ${g.island}; day ${g.today?.n ?? "-"} (${g.today?.on ?? "-"}) at ${g.today?.stop ?? "-"}.`);
       console.log(`  On board: ${g.cargo.length ? g.cargo.map((l) => `${l.count} ${l.good} (paid $${l.paid})`).join(", ") : "nothing"}.`);
       if (g.sailing) console.log(`  Sailing on the ${g.sailing.good} rumor to ${g.sailing.island}, at $${g.sailing.price}.`);
+    }
+  }
+} else if (command === "week-check") {
+  // A week's checks with a known answer (docs/week-without-hands-slice.md, stop 2): its days, its tiles, Puzzle or not,
+  // each first card's picture or recording, its credit line as the week page and the wall build it, and the gate.
+  const week = Number(arg);
+  const theme = must(await db.from("themes").select("id, week_start, status, plan_week").eq("family_id", familyId).eq("plan_week", week).single(), "themes") as { id: string; week_start: string; status: string };
+  const kids = must(await db.from("children").select("id, nickname").eq("family_id", familyId).order("birth_month"), "children") as { id: string; nickname: string }[];
+  const cards = must(
+    await db.from("cards").select("child_id, day, slot, layer, policy, ideas(content_item_id, plan_topics(key, title))").eq("theme_id", theme.id),
+    "cards",
+  ) as unknown as { child_id: string; day: string; slot: string; layer: number; policy: string; ideas: { content_item_id: string | null; plan_topics: { key: string; title: string } | null } | null }[];
+  const itemIds = [...new Set(cards.map((c) => c.ideas?.content_item_id).filter((id): id is string => !!id))];
+  const items = new Map(
+    (must(await db.from("content_items").select("id, type, title, creator, license, attribution, metadata, content_sources(name)").in("id", itemIds), "content_items") as unknown as {
+      id: string; type: string; title: string | null; creator: string | null; license: string; attribution: string | null; metadata: { date?: string } | null; content_sources: { name: string } | null;
+    }[]).map((i) => [i.id, i]),
+  );
+  const days = [...new Set(cards.map((c) => c.day))].sort();
+  const slots = [...new Set(cards.map((c) => c.slot))];
+  console.log(`Week ${week} (theme ${theme.id}), from ${theme.week_start}, status ${theme.status}: days ${days.join(", ")}; tiles ${slots.join(", ")}; Puzzle cards: ${cards.filter((c) => c.slot === "puzzle").length}.`);
+  for (const k of kids) {
+    const mine = cards.filter((c) => c.child_id === k.id);
+    const byPolicy = mine.reduce<Record<string, number>>((a, c) => ((a[c.policy] = (a[c.policy] ?? 0) + 1), a), {});
+    console.log(`  child ${kids.indexOf(k) + 1}: ${mine.length} cards (${Object.entries(byPolicy).map(([p, n]) => `${p} ${n}`).join(", ")}); per day ${days.map((d) => mine.filter((c) => c.day === d).length).join("/")}.`);
+  }
+  const { credit, creditProblem } = await import("../core/content/credit.ts");
+  console.log("First cards (layer 1), one line per day and tile, both children:");
+  for (const d of days) {
+    for (const s of ["look", "wonder", "listen", "then", "puzzle"]) {
+      const firsts = cards.filter((c) => c.day === d && c.slot === s && c.layer === 1);
+      if (!firsts.length) continue;
+      const missing = firsts.filter((c) => !c.ideas?.content_item_id).length;
+      const held = firsts.filter((c) => c.policy !== "passed").length;
+      const item = items.get(firsts.find((c) => c.ideas?.content_item_id)?.ideas?.content_item_id ?? "");
+      const line = item ? credit({ type: item.type, title: item.title ?? "Untitled", creator: item.creator, date: item.metadata?.date ?? null, source: item.content_sources?.name ?? null, license: item.license, attribution: item.attribution }) : null;
+      const wrongKind = item && (s === "listen" ? item.type !== "audio" : item.type !== "image");
+      console.log(`  day ${d} ${s}: ${firsts[0].ideas?.plan_topics?.key ?? "?"}; ${missing ? `${missing} WITHOUT an item` : `${item?.type}${wrongKind ? " (WRONG KIND)" : ""}`}${held ? `; ${held} held back` : ""}\n      ${line ? `${line.title} | ${line.lines.join(" | ")}${creditProblem(line) ? `
+      CREDIT READS WRONG: ${creditProblem(line)}` : ""}` : "(no credit)"}`);
     }
   }
 } else if (command === "tries") {
