@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { cardProblemsText, cardsFrom, chainFrom, ideaProblems, lessonProblems, lessonVerdict, pickPairs, readCheck, seeded, SETTINGS, WRITERS, type FoundFile, type PairKey } from "./author";
+import { cardProblemsText, cardsFrom, chainFrom, daysToWrite, ideaProblems, lessonProblems, lessonVerdict, parseSetting, pickPairs, readCheck, readSettings, ROLES, seeded, settingText, type FoundFile, type PairKey } from "./author";
 import { sessionSystem } from "./author-system";
 import { cardHead, cardPrompt, type CardContext } from "./cards";
 import { lessonIdeasData, lessonTileData, usedData } from "./lessons-job";
@@ -17,21 +17,37 @@ describe("one copy of every rule", () => {
     expect(lessons.startsWith(readPrompt("session-lessons.md"))).toBe(true);
     expect(lessons).toContain(readPrompt("lesson-ideas.md"));
     expect(lessons).toContain(readPrompt("lesson.md"));
-    const day = sessionSystem("day");
-    expect(day.startsWith(readPrompt("session-day.md"))).toBe(true);
-    expect(day).toContain(readPrompt("ideas.md"));
-    expect(day).toContain(kidFacingPrompt("card.md")); // manner.md first, as the card call has it
+    // The layers and the cards are separate sessions, each given what its own API call is given (the fix round).
+    const layers = sessionSystem("layers");
+    expect(layers.startsWith(readPrompt("session-day.md"))).toBe(true);
+    expect(layers).toContain(readPrompt("ideas.md"));
+    expect(layers).not.toContain(readPrompt("card.md"));
+    const cards = sessionSystem("cards");
+    expect(cards.startsWith(readPrompt("session-cards.md"))).toBe(true);
+    expect(cards).toContain(kidFacingPrompt("card.md")); // manner.md first, as the card call has it
+    expect(cards).not.toContain(readPrompt("ideas.md"));
     const check = sessionSystem("check");
     expect(check.startsWith(readPrompt("session-check.md"))).toBe(true);
     expect(check).toContain(readPrompt("lesson-check.md"));
   });
 
+  it("holds a chain to ideas.md's own rule, and names only what is wrong or contradicts the texts", () => {
+    expect(readPrompt("ideas.md")).toContain("Use only what the topic summaries say or what is well established");
+    for (const f of ["session-day.md", "session-check.md"]) {
+      const text = readPrompt(f);
+      expect(text).toContain("what the topic summaries say or what is well established");
+      expect(text).toContain("an invented or wrong fact, date, number, name or cause");
+      expect(text).toMatch(/A true, well-established fact the (summaries|texts) do not give is not named/);
+    }
+    expect(readPrompt("session-check.md")).toContain("A lesson is held to the app's own checker's rules, below this frame, from **lesson-check.md**, in full.");
+  });
+
   it("fits each system prompt on one Windows command line", () => {
-    for (const kind of ["lessons", "day", "check"] as const) expect(sessionSystem(kind).length).toBeLessThan(30_000);
+    for (const kind of ["lessons", "layers", "cards", "check"] as const) expect(sessionSystem(kind).length).toBeLessThan(30_000);
   });
 
   it("keeps the frames free of the rules themselves: no frame names a values subject or a reading level", () => {
-    for (const f of ["session-lessons.md", "session-day.md", "session-check.md"]) {
+    for (const f of ["session-lessons.md", "session-day.md", "session-cards.md", "session-check.md"]) {
       const text = readPrompt(f);
       expect(text).not.toMatch(/religion|evolution|chapter books|brilliance|Hawaiʻi/i);
     }
@@ -76,12 +92,43 @@ describe("one copy of every rule", () => {
   });
 });
 
-describe("the writers' and checker's settings", () => {
-  it("names the model and effort for each session (stop 1, and go's fourth fact-checker setting)", () => {
-    expect(WRITERS.lessons).toEqual({ name: "opus-medium", model: "claude-opus-5-5", effort: "medium" });
-    expect(WRITERS.day).toEqual({ name: "sonnet-medium", model: "claude-sonnet-5-5", effort: "medium" });
-    expect(Object.keys(SETTINGS)).toEqual(["opus-high", "opus-medium", "sonnet-medium", "haiku-default"]);
-    expect(SETTINGS["haiku-default"].effort).toBe("default");
+describe("every model a run uses, set by Brandon (1 Dec 2026)", () => {
+  const file = JSON.parse(readFileSync(new URL("../../author-settings.json", import.meta.url), "utf8"));
+
+  it("keeps every role's default in one settings file: the layers on Opus 5.5 and the cards on Sonnet 5.5, each at the API's own default", () => {
+    const s = readSettings(file);
+    expect(Object.keys(s.roles)).toEqual([...ROLES]);
+    expect(s.roles.layers).toEqual({ name: "layers", model: "claude-opus-5-5", effort: "medium" }); // Opus 5.5's API default
+    expect(s.roles.cards).toEqual({ name: "cards", model: "claude-sonnet-5-5", effort: "high" }); // Sonnet 5.5's API default
+    expect(s.roles["lesson-check"]).toEqual({ name: "lesson-check", model: "claude-sonnet-5-5", effort: "medium" }); // the planted set's choice
+    expect(s.days).toBe(1);
+  });
+
+  it("takes a run's own change to any role and its number of days, and refuses a model or an effort it does not know", () => {
+    const s = readSettings(file, { cards: "opus:max", gate: "sonnet" }, "3");
+    expect(s.roles.cards).toEqual({ name: "cards", model: "claude-opus-5-5", effort: "max" });
+    expect(s.roles.gate).toEqual({ name: "gate", model: "claude-sonnet-5-5", effort: "medium" }); // the file's effort kept
+    expect(s.days).toBe(3);
+    expect(parseSetting("flag", "haiku:default")).toEqual({ name: "flag", model: "claude-haiku-5-5", effort: "default" });
+    expect(() => readSettings(file, { layers: "gpt-5" })).toThrow(/is not a model/);
+    expect(() => readSettings(file, { layers: "opus:huge" })).toThrow(/effort "huge"/);
+    expect(() => readSettings(file, {}, "0")).toThrow(/days must be/);
+    expect(settingText({ name: "x", model: "claude-haiku-5-5", effort: "default" })).toBe("claude-haiku-5-5 at its default effort");
+  });
+
+  it("writes the days asked for, crossing into the next week after day 7", () => {
+    expect(daysToWrite(7, 6, "2026-12-14", 4)).toEqual([
+      { week: 7, day: 6, start: "2026-12-14" },
+      { week: 7, day: 7, start: "2026-12-14" },
+      { week: 8, day: 1, start: "2026-12-21" },
+      { week: 8, day: 2, start: "2026-12-21" },
+    ]);
+  });
+
+  it("sends an API role's effort as the API's own effort field, and leaves it out for the model's default", () => {
+    const src = readFileSync(new URL("../model.ts", import.meta.url), "utf8");
+    expect(src).toContain("const effort = options.effort ?? (thinking === \"low\" ? \"low\" : undefined);");
+    expect(src).toContain("...(effort && { effort }),");
   });
 });
 
@@ -176,9 +223,12 @@ describe("a session runs on the subscription, with no key and no database", () =
   });
 });
 
-describe("the fact-checker the planted set chose", () => {
-  it("is Sonnet 5.5 at medium (1 Dec 2026)", async () => {
-    const { DEFAULT_CHECKER } = await import("./author");
-    expect(DEFAULT_CHECKER).toEqual({ name: "sonnet-medium", model: "claude-sonnet-5-5", effort: "medium" });
+describe("the cards are written from the card call's own words", () => {
+  it("gives each cards session cardPrompt(), with its tile's finished chain, and each layers session ideasPrompt()", () => {
+    const src = readFileSync(new URL("../../scripts/author.mts", import.meta.url), "utf8");
+    expect(src).toContain("cardPrompt(ctx)");
+    expect(src).toContain("ideasPrompt(p.plan, slot, day, [])");
+    expect(src).toContain('setting: roles.layers');
+    expect(src).toContain('setting: roles.cards');
   });
 });

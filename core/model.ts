@@ -37,6 +37,9 @@ export type CompleteOptions = {
   timeoutMs?: number; // give up on this request after this long, with none of the SDK's own retries
   // How much the model thinks first. Left out, each model's own default (Haiku 5.5 thinks, at medium effort).
   thinking?: "off" | "low";
+  // The effort level itself, where a caller sets it (a Claude session's run sets every role's, docs/author-proof-slice.md).
+  // Left out, the model's own default: medium on Opus 5.5 and Haiku 5.5, high on Sonnet 5.5.
+  effort?: "low" | "medium" | "high" | "xhigh" | "max";
   images?: ModelImage[]; // shown before the prompt
   label?: string; // names the debug file: "ideas-day1-puzzle"
   // This one call's tokens, for a caller that prices it on its own (a server action shares the
@@ -106,6 +109,7 @@ export async function complete(options: CompleteOptions): Promise<string>;
 export async function complete<T>(options: CompleteOptions & { json: Record<string, unknown> }): Promise<T>;
 export async function complete(options: CompleteOptions & { json?: Record<string, unknown> }): Promise<unknown> {
   const { system, prompt, maxTokens, use = "curate", images = [], json, timeoutMs, thinking } = options;
+  const effort = options.effort ?? (thinking === "low" ? "low" : undefined);
   if (use === "judge" && !options.model) throw new Error("The judge names its model in code: pass it as model.");
   const model = options.model ?? modelFor(use as EnvUse);
   client ??= new Anthropic(); // reads ANTHROPIC_API_KEY
@@ -119,10 +123,10 @@ export async function complete(options: CompleteOptions & { json?: Record<string
     system,
     messages: [{ role: "user", content }],
     ...(thinking === "off" && { thinking: { type: "disabled" } }),
-    ...((json || thinking === "low") && {
+    ...((json || effort) && {
       output_config: {
         ...(json && { format: { type: "json_schema", schema: json } }),
-        ...(thinking === "low" && { effort: "low" }),
+        ...(effort && { effort }),
       },
     }),
   };

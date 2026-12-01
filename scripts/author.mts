@@ -1,19 +1,24 @@
-// A Claude session writes one day, as a proof (docs/author-proof-slice.md). Test only: there is no :live twin, and the
-// script refuses a live env file. It runs when Brandon runs it, never on a schedule or a hook (Brandon, 1 Dec 2026).
+// A Claude session writes the short lessons, the layers and the cards, as a proof (docs/author-proof-slice.md). Test
+// only: there is no :live twin, and the script refuses a live env file. It runs when Brandon runs it, never on a
+// schedule or a hook (Brandon, 1 Dec 2026).
 //
-//   npm run author:day -- --week 7 --day 1 --start 2026-12-14 [--plan] [--checker opus-high]
-//     The lessons, the fact-check, the import, the day's chains and cards, their fact-check, the import, the gate.
-//   npm run author -- compare --week 6 --day 3 [--checker opus-high]
-//     The day's chains and cards written by a session from the day's own lessons, checked by code and the gate in
-//     memory, beside the API's own cards for that day. Nothing is written to the database.
-//   npm run author -- pairs --run <compare run folder> [--seed n]
-//     Ten blind pairs from a compare run, as a page on this PC, with the key beside it.
-//   npm run author -- planted --set <folder> --checker <setting>
-//     The fact-checker on a set of copies with planted false claims, scored against the set's key.
+//   npm run author:day -- --week 7 --day 1 [--days N] [--start YYYY-MM-DD] [--<role> model[:effort]] [--plan]
+//     For each day: the lessons, their fact-check, the import; each tile's layers, their fact-check; each child's cards
+//     for each tile; the import; the gate. --days crosses into the next week after day 7.
+//   npm run author -- compare --week 6 --day 7 [--<role> model[:effort]]
+//     A built day's layers and cards written again by sessions from the day's own lessons, checked by code and the gate
+//     in memory, beside the API's own cards for that day. Nothing is written to the database.
+//   npm run author -- check-api --week 6 --day 7      The chain fact-check on the API's own layers for a built day.
+//   npm run author -- pairs --run <compare folder> [--seed n]      Ten blind pairs from a compare run.
+//   npm run author -- planted --set <folder> [--check model[:effort]]      A fact-checker on planted errors.
 //
-// Each session is a `claude -p` on the subscription (scripts/author-session.ts), told only what the app's own calls are
-// told (core/curation/author-system.ts). The sessions touch no database and no key; this script does the import, the
-// item store and the gate, which are code, the gate and the item flag on the API as now. Work folders are outside the
+// Every role's model and effort (author-settings.json at the root, changed for one run by --<role>) is printed before
+// any session starts (Brandon, 1 Dec 2026: "the # of cards, and the agent model and effort level are controlled by me
+// directly when I use the session to create the cards. this includes all models used"). The roles: lessons,
+// lesson-check, layers, chain-check, cards (Claude Code sessions on the subscription, scripts/author-session.ts) and
+// flag, gate (API calls). The layers and the cards are separate sessions, one tile and one child-and-tile at a time, as
+// the API's idea and card calls are, each told what that call is told (core/curation/author-system.ts). The sessions
+// touch no database and no key; this script does the import, the item store and the gate. Work folders are outside the
 // repository, under C:\Users\BrandonReisen\quark-author, since they hold the children's nicknames.
 
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -26,42 +31,47 @@ import {
   cardProblemsText,
   cardsFrom,
   chainFrom,
-  DEFAULT_CHECKER,
+  daysToWrite,
   lessonProblems,
   lessonVerdict,
+  parseSetting,
   pickPairs,
   readChainCheck,
   readCheck,
+  readSettings,
+  ROLES,
   seeded,
-  SETTINGS,
-  WRITERS,
+  settingText,
   type FoundFile,
   type LessonFile,
   type PairKey,
+  type Role,
   type Setting,
 } from "../core/curation/author.ts";
-import { cardHead, type CardBody } from "../core/curation/cards.ts";
-import { gateInMemory, gateSetup } from "../core/curation/gate-run.ts";
+import { cardPrompt, type CardBody, type CardContext } from "../core/curation/cards.ts";
+import { gateInMemory, gateSetup, type GateSetup } from "../core/curation/gate-run.ts";
 import type { GateCard, PolicyNotes } from "../core/curation/gate.ts";
 import { ideasPrompt, topicForDay } from "../core/curation/ideas.ts";
 import { nextNeeds, type Draft, type LessonIdea, type Need } from "../core/curation/lessons.ts";
 import { lessonCheckData, lessonTileData, makeRoundDeps, usedData, type Found } from "../core/curation/lessons-job.ts";
 import type { IdeaChain, IdeaLayer, WeekTopic } from "../core/curation/types.ts";
 import { buildDays, prepareWeek, type Prepared, type Writers } from "../core/curation/week-job.ts";
-import { addDays, childPlan } from "../core/curation/week.ts";
+import { addDays, childPlan, pool } from "../core/curation/week.ts";
 import { retryOnce } from "../core/content/search.ts";
 import { sourceRef } from "../core/content/sources.ts";
 import { fetchFromSource } from "../core/content/sync.ts";
-import { meteredComplete } from "../core/model.ts";
-import { makeMeter, runRow } from "../core/runs.ts";
+import { meteredComplete, type complete, type CompleteOptions } from "../core/model.ts";
+import { makeMeter, runRow, type Meter } from "../core/runs.ts";
 import { runSession, signedIn, type SessionRun } from "./author-session.ts";
 import { announceTarget } from "./target.ts";
 
 const RUN_LINE = 25; // dollars of API money a run may spend (CLAUDE.md, Stops)
 const LESSON_TRIES = 3; // lessons a tile may submit: the first, and two more after a drop
+const CARD_SESSIONS_AT_ONCE = 4;
 const REPO = resolve(".").replace(/\\/g, "/");
 const FIND = `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ${REPO}/scripts/author-find.mts`;
 const READ_AND_DO = "Read task.md in your working folder and do what it says, as your instructions set out.";
+const FILE_TOOLS = ["Read", "Write", "Glob", "Grep"];
 
 const target = announceTarget();
 if (target !== "test") throw new Error("A Claude session writes on test only in this job: there is no :live author script.");
@@ -71,24 +81,19 @@ const { values: args, positionals } = parseArgs({
   options: {
     week: { type: "string" },
     day: { type: "string" },
+    days: { type: "string" },
     start: { type: "string" },
     plan: { type: "boolean", default: false },
-    checker: { type: "string" },
     dir: { type: "string", default: "C:/Users/BrandonReisen/quark-author" },
     run: { type: "string" },
     set: { type: "string" },
     seed: { type: "string" },
+    check: { type: "string" },
+    ...Object.fromEntries(ROLES.map((r) => [r, { type: "string" as const }])),
   },
 });
 const command = positionals[0] ?? "day";
 const ROOT = args.dir!;
-const checker: Setting = args.checker ? SETTINGS[args.checker] : DEFAULT_CHECKER;
-if (!checker) throw new Error(`No setting "${args.checker}": ${Object.keys(SETTINGS).join(", ")}`);
-
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.SUPABASE_SECRET_KEY;
-if (!url || !key) throw new Error("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY in .env.local.");
-const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 
 const readJson = <T,>(path: string): T | null => {
   try {
@@ -100,6 +105,31 @@ const readJson = <T,>(path: string): T | null => {
 const write = (path: string, text: string) => writeFileSync(path, text.endsWith("\n") ? text : `${text}\n`);
 const stamp = () => new Date().toLocaleString("sv-SE", { timeZone: "Pacific/Honolulu" }).replace(" ", "-").replace(/:/g, "").slice(0, 15);
 const log = (s: string) => console.log(s);
+
+const given = args as unknown as Record<string, string | undefined>;
+const overrides = Object.fromEntries(ROLES.filter((r) => given[r]).map((r) => [r, given[r]!])) as Partial<Record<Role, string>>;
+const settings = readSettings(readJson(join(REPO, "author-settings.json")), overrides, args.days);
+const roles = settings.roles;
+
+function printRoles(only?: Role[]) {
+  log("Every model this run uses (author-settings.json, and this run's changes):");
+  for (const role of only ?? ROLES) log(`  ${role.padEnd(12)} ${settingText(roles[role])}${overrides[role] ? "   (changed for this run)" : ""}`);
+}
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const key = process.env.SUPABASE_SECRET_KEY;
+if (!url || !key) throw new Error("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY in .env.local.");
+const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+
+// An API role's calls: on its own model and effort, counted on its own meter.
+function roleComplete(s: Setting, meter: Meter): typeof complete {
+  const metered = meteredComplete(meter) as (o: CompleteOptions) => Promise<unknown>;
+  return ((o: CompleteOptions) => metered({ ...o, model: s.model, ...(s.effort === "default" ? {} : { effort: s.effort }) })) as typeof complete;
+}
+async function roleGate(familyId: string): Promise<GateSetup> {
+  const setup = await gateSetup(db, familyId);
+  return { ...setup, model: roles.gate.model };
+}
 
 // --- The account, before any session starts (Brandon, 1 Dec 2026, at go) ---
 
@@ -115,9 +145,10 @@ type Run = {
   command: string;
   started: string;
   folder: string;
-  checker: string;
+  roles: Record<Role, Setting>;
   sessions: SessionRun[];
   lessons: Record<string, unknown>[];
+  days: Record<string, unknown>[];
   day: Record<string, unknown>;
   api: { flags: number; gate: number };
   ended?: string;
@@ -158,8 +189,8 @@ const articleOf = (dir: string): { title: string; url: string; text: string } | 
   return { title: head.match(/"(.*)" \(/)?.[1] ?? "", url: head.match(/\((https?:[^)]+)\)/)?.[1] ?? "", text: all.slice(at + 2).trim() };
 };
 
-async function lessonsStage(r: Run, p: Prepared, needs: Need[], deps: ReturnType<typeof makeRoundDeps>) {
-  const dir = join(r.folder, "lessons");
+async function lessonsStage(r: Run, label: string, p: Prepared, needs: Need[], deps: ReturnType<typeof makeRoundDeps>) {
+  const dir = join(r.folder, `${label}-lessons`);
   mkdirSync(dir, { recursive: true });
   const ctx = await deps.context();
   const task = [
@@ -181,9 +212,9 @@ async function lessonsStage(r: Run, p: Prepared, needs: Need[], deps: ReturnType
   write(join(dir, "task.md"), task.join("\n"));
   const tiles = new Map<DaySlot, TileState>(needs.map((n) => [n.slot, { need: n, rewritten: false, submitted: 1, tries: [], kept: null, givenUp: null }]));
   const system = sessionSystem("lessons");
-  const tools = ["Read", "Write", "Glob", "Grep", "Bash"];
+  const tools = [...FILE_TOOLS, "Bash"];
   const allow = [`Bash(${FIND}:*)`];
-  let author = await session(r, { label: "lessons-1", cwd: dir, logDir: join(r.folder, "sessions"), system, prompt: READ_AND_DO, setting: WRITERS.lessons, tools, allow });
+  let author = await session(r, { label: `${label}-lessons-1`, cwd: dir, logDir: join(r.folder, "sessions"), system, prompt: READ_AND_DO, setting: roles.lessons, tools, allow });
 
   for (let round = 1; round <= 2 * LESSON_TRIES; round++) {
     const pending = [...tiles.values()].filter((t) => !t.kept && !t.givenUp);
@@ -202,10 +233,10 @@ async function lessonsStage(r: Run, p: Prepared, needs: Need[], deps: ReturnType
     }
 
     // The fact-check: a fresh session, given each lesson, its article, its chosen items' records and pictures, and the
-    // earlier titles that share a word with it: the same words the app's checker is given.
+    // earlier titles that share a word with it: the same words the app's checker is given (lesson-check.md, as it is).
     const verdicts = new Map<DaySlot, ReturnType<typeof lessonVerdict> | null>();
     if (files.size) {
-      const cdir = join(r.folder, `check-lessons-${round}`);
+      const cdir = join(r.folder, `${label}-check-lessons-${round}`);
       mkdirSync(cdir, { recursive: true });
       const list: string[] = [];
       for (const [slot, f] of files) {
@@ -221,10 +252,10 @@ async function lessonsStage(r: Run, p: Prepared, needs: Need[], deps: ReturnType
         });
         const data = lessonCheckData(f.lesson, items.map((c) => ({ image: c.image ? ({} as never) : undefined, record: c.record })), article, ctx.used);
         write(join(cdir, `lesson-${slot}.md`), [pictures.length ? `The pictures: ${pictures.join(", ")} (open each with Read).` : "No pictures: the items are recordings.", "", data].join("\n"));
-        list.push(`- lesson-${slot}.md: write check-${slot}.json`);
+        list.push(`- lesson-${slot}.md (a lesson): write check-${slot}.json`);
       }
       write(join(cdir, "task.md"), ["# Lessons to check", "", ...list].join("\n"));
-      await session(r, { label: `check-lessons-${round}`, cwd: cdir, logDir: join(r.folder, "sessions"), system: sessionSystem("check"), prompt: READ_AND_DO, setting: checker, tools: ["Read", "Write", "Glob", "Grep"] });
+      await session(r, { label: `${label}-check-lessons-${round}`, cwd: cdir, logDir: join(r.folder, "sessions"), system: sessionSystem("check"), prompt: READ_AND_DO, setting: roles["lesson-check"], tools: FILE_TOOLS });
       for (const slot of files.keys()) {
         const c = readCheck(readJson(join(cdir, `check-${slot}.json`)));
         verdicts.set(slot, c ? lessonVerdict(c) : null);
@@ -238,7 +269,7 @@ async function lessonsStage(r: Run, p: Prepared, needs: Need[], deps: ReturnType
       let outcome: { fix: string[] } | { drop: string } | "kept" | "recheck";
       const code = codeProblems.get(slot);
       const v = verdicts.get(slot);
-      if (code) outcome = { fix: code.map((p) => `Code check: ${p}`) };
+      if (code) outcome = { fix: code.map((x) => `Code check: ${x}`) };
       else if (v === null || v === undefined) outcome = "recheck";
       else if (v.kind === "drop") outcome = { drop: v.why };
       else if (v.kind === "fix") outcome = { fix: v.problems };
@@ -283,28 +314,31 @@ async function lessonsStage(r: Run, p: Prepared, needs: Need[], deps: ReturnType
       messages.push(`lesson-${slot}.json ("${title}") was dropped: ${why}. Try a new idea for the ${slot} tile, from step 1, and write the new lesson as lesson-${slot}.json.`);
     }
     if (messages.length) {
-      author = await session(r, { label: `lessons-${round + 1}`, cwd: dir, logDir: join(r.folder, "sessions"), system, prompt: messages.join("\n\n"), setting: WRITERS.lessons, tools, allow, resume: author.sessionId });
+      author = await session(r, { label: `${label}-lessons-${round + 1}`, cwd: dir, logDir: join(r.folder, "sessions"), system, prompt: messages.join("\n\n"), setting: roles.lessons, tools, allow, resume: author.sessionId });
     }
   }
 
   // The kept lessons, saved as the app's writer saves its own, under session/… keys.
+  const articles = new Map<DaySlot, string>();
   for (const t of tiles.values()) {
     const finds = (existsSync(join(dir, "finds.jsonl")) ? readFileSync(join(dir, "finds.jsonl"), "utf8").trim().split("\n").filter(Boolean) : []).map((l) => JSON.parse(l) as { tile: string; title: string; article: string | null; candidates: number });
-    const row: Record<string, unknown> = { tile: t.need.slot, day: t.need.day, date: t.need.date, finds: finds.filter((f) => f.tile === t.need.slot), tries: t.tries, givenUp: t.givenUp };
+    const row: Record<string, unknown> = { label, tile: t.need.slot, day: t.need.day, date: t.need.date, finds: finds.filter((f) => f.tile === t.need.slot), tries: t.tries, givenUp: t.givenUp };
     if (t.kept) {
       const l = t.kept.lesson;
       const draft: Draft = { use: l.use, title: l.title, subject: l.subject, summary_2_3: l.summary_2_3, summary_4_5: l.summary_4_5, parent_note: l.parent_note };
-      const idea = l.idea as unknown as LessonIdea;
-      row.key = await deps.save({ need: t.need, idea, draft, items: t.kept.items, reference: { title: "", url: "", text: "" } });
+      row.key = await deps.save({ need: t.need, idea: l.idea as unknown as LessonIdea, draft, items: t.kept.items, reference: { title: "", url: "", text: "" } });
       row.title = l.title;
       row.items = t.kept.items.map((c) => c.url);
+      const a = articleOf(join(dir, l.found));
+      if (a) articles.set(t.need.slot, `"${a.title}":\n\n${a.text}`);
       log(`  ${t.need.slot}: kept "${l.title}" as session/${String(row.key)}`);
     } else log(`  ${t.need.slot}: no lesson kept (${t.givenUp ?? "the run ended"})`);
     r.lessons.push(row);
   }
+  return articles;
 }
 
-// --- The day: chains and cards ---
+// --- The layers: one session a tile, as the API's idea call is one call a tile ---
 
 type DayInput = {
   p: Prepared;
@@ -313,26 +347,17 @@ type DayInput = {
   articles: Map<DaySlot, string>; // the article a session lesson was written from, where there is one
 };
 
-type DayOutcome = {
-  chains: Map<DaySlot, IdeaLayer[]>;
-  cards: Map<string, { cards: CardBody[]; problems: string[][] }>; // key "slot:childId"
-  dropped: { slot: DaySlot; why: string }[];
-  notes: string[];
-};
-
-const cardFile = (slot: DaySlot, nickname: string) => `cards-${slot}-${nickname.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`;
-
 function chainText(slot: DaySlot, topic: WeekTopic, layers: IdeaLayer[], article: string | undefined): string {
   const items = new Map(topic.items.map((i) => [i.id, i]));
   return [
-    `# The chain for the ${slot} tile`,
+    `# The layers for the ${slot} tile`,
     "",
     `The lesson: ${topic.title} (${topic.subject})`,
     `Summary for the younger child (grades 2-3): ${topic.younger}`,
     `Summary for the older child (grades 4-5): ${topic.older}`,
     topic.items.length ? `Its items: ${topic.items.map((i) => `${i.type} "${i.title}"${i.creator ? `, ${i.creator}` : ""}${i.description ? `. ${i.description}` : ""}`).join("; ")}` : "No items.",
     "",
-    ...(article ? ["The Wikipedia article the lesson was written from:", "", article, ""] : ["No article is kept for this lesson: check against its summaries and items."]),
+    ...(article ? ["The Wikipedia article the lesson was written from:", "", article, ""] : ["No article is kept for this lesson: read the layers against its summaries and items, and what is well established."]),
     "",
     "The chain:",
     ...layers.flatMap((l) => {
@@ -349,127 +374,137 @@ function chainText(slot: DaySlot, topic: WeekTopic, layers: IdeaLayer[], article
   ].join("\n");
 }
 
-async function dayStage(r: Run, input: DayInput, label: string): Promise<DayOutcome> {
+async function layersStage(r: Run, input: DayInput, label: string): Promise<{ chains: Map<DaySlot, IdeaLayer[]>; dropped: Map<DaySlot, string>; notes: string[] }> {
   const { p, day, topics } = input;
-  const dir = join(r.folder, label);
-  mkdirSync(dir, { recursive: true });
   const slots = [...topics.keys()];
-  const kids = p.children;
-  const plans = new Map(kids.map((k) => [k.id, childPlan(p.week, k, 7)]));
-  const task: string[] = [`# Day ${day} of week ${p.week}: ${slots.length} tiles, ${kids.length} children`, ""];
-  for (const slot of slots) {
-    const topic = topics.get(slot)!;
-    task.push(`## The ${slot} tile`, "", `### The chain: write chain-${slot}.json`, "", ideasPrompt(p.plan, slot, day, []), "");
-    for (const k of kids) {
-      const plan = plans.get(k.id)!;
-      const at = `${day}:${slot}`;
-      const head = cardHead({
-        child: k,
-        chain: { topic, day, slot },
-        lens: plan.lensOf.get(at)!,
-        door: plan.doors.get(at) ?? null,
-        statement: p.statement,
-        learns: p.learns,
-        perspective: topic.perspective,
-        valuesPoints: topic.valuesPoints.map((n) => ({ number: n, name: p.pointNames.get(n) ?? `point ${n}` })),
-      });
-      task.push(`### ${k.nickname}'s cards: write ${cardFile(slot, k.nickname)}`, "", ...head.filter((l) => l !== ""), "(The chain is yours: chain-" + slot + ".json.)", "");
-    }
-  }
-  write(join(dir, "task.md"), task.join("\n"));
+  const system = sessionSystem("layers");
+  const dirOf = (slot: DaySlot) => join(r.folder, `${label}-layers-${slot}`);
+  const sessions = new Map<DaySlot, string>();
+  await Promise.all(
+    slots.map(async (slot) => {
+      mkdirSync(dirOf(slot), { recursive: true });
+      // ideasPrompt()'s own words, as the idea call is given them. A short lesson is one day, so no earlier chain is on
+      // its topic; a thread's topic would need the week's saved chains here.
+      write(join(dirOf(slot), "task.md"), [`# The ${slot} tile, day ${day} of week ${p.week}: write chain.json`, "", ideasPrompt(p.plan, slot, day, [])].join("\n"));
+      const s = await session(r, { label: `${label}-layers-${slot}-1`, cwd: dirOf(slot), logDir: join(r.folder, "sessions"), system, prompt: READ_AND_DO, setting: roles.layers, tools: FILE_TOOLS });
+      sessions.set(slot, s.sessionId);
+    }),
+  );
 
-  const system = sessionSystem("day");
-  const tools = ["Read", "Write", "Glob", "Grep"];
-  let writer = await session(r, { label: `${label}-1`, cwd: dir, logDir: join(r.folder, "sessions"), system, prompt: READ_AND_DO, setting: WRITERS.day, tools });
-
-  const chainRewritten = new Set<DaySlot>();
-  const cardsRewritten = new Set<string>();
-  const checkedClean = new Set<DaySlot>();
+  const rewritten = new Set<DaySlot>();
+  const clean = new Set<DaySlot>();
   const dropped = new Map<DaySlot, string>();
   const notes: string[] = [];
-  let chains = new Map<DaySlot, IdeaLayer[]>();
-  let cards = new Map<string, { cards: CardBody[]; problems: string[][] }>();
-
+  const chains = new Map<DaySlot, IdeaLayer[]>();
   for (let round = 1; round <= 3; round++) {
-    chains = new Map();
-    cards = new Map();
-    const messages: string[] = [];
-    const chainProblems = new Map<DaySlot, string[]>();
+    const problems = new Map<DaySlot, string[]>();
     for (const slot of slots) {
-      if (dropped.has(slot)) continue;
-      const res = chainFrom(readJson(join(dir, `chain-${slot}.json`)) ?? null, topics.get(slot)!.items);
+      if (dropped.has(slot) || clean.has(slot)) continue;
+      const res = chainFrom(readJson(join(dirOf(slot), "chain.json")), topics.get(slot)!.items);
       if (res.layers) chains.set(slot, res.layers);
-      if (res.problems.length) chainProblems.set(slot, res.problems.map((x) => `Code check: ${x}`));
+      else chains.delete(slot);
+      if (res.problems.length) problems.set(slot, res.problems.map((x) => `Code check: ${x}`));
     }
-
-    // The chain fact-check, for chains not yet found clean (a fresh session each round).
-    const toCheck = [...chains.keys()].filter((s) => !checkedClean.has(s) && !chainProblems.has(s));
+    // The fact-check, by ideas.md's own rule (session-check.md), on every chain not yet found clean.
+    const toCheck = slots.filter((s) => chains.has(s) && !clean.has(s) && !dropped.has(s) && !problems.has(s));
     if (toCheck.length) {
-      const cdir = join(r.folder, `check-${label}-${round}`);
+      const cdir = join(r.folder, `${label}-check-layers-${round}`);
       mkdirSync(cdir, { recursive: true });
       for (const slot of toCheck) write(join(cdir, `chain-${slot}.md`), chainText(slot, topics.get(slot)!, chains.get(slot)!, input.articles.get(slot)));
       write(join(cdir, "task.md"), ["# Idea chains to check", "", ...toCheck.map((s) => `- chain-${s}.md (an idea chain): write check-${s}.json`)].join("\n"));
-      await session(r, { label: `check-${label}-${round}`, cwd: cdir, logDir: join(r.folder, "sessions"), system: sessionSystem("check"), prompt: READ_AND_DO, setting: checker, tools: ["Read", "Write", "Glob", "Grep"] });
+      await session(r, { label: `${label}-check-layers-${round}`, cwd: cdir, logDir: join(r.folder, "sessions"), system: sessionSystem("check"), prompt: READ_AND_DO, setting: roles["chain-check"], tools: FILE_TOOLS });
       for (const slot of toCheck) {
         const c = readChainCheck(readJson(join(cdir, `check-${slot}.json`)));
         if (!c) notes.push(`round ${round}: the checker wrote no verdict on the ${slot} chain`);
-        else if (c.unsupported.length) chainProblems.set(slot, c.unsupported.map((u) => `Not supported by the lesson's texts (layer ${u.layer}): ${u.claim} (${u.why})`));
-        else checkedClean.add(slot);
+        else if (c.unsupported.length) problems.set(slot, c.unsupported.map((u) => `Named by the fact-check (layer ${u.layer}): ${u.claim} (${u.why})`));
+        else clean.add(slot);
       }
     }
-
-    for (const slot of slots) {
-      if (dropped.has(slot)) continue;
-      const problems = chainProblems.get(slot);
-      if (problems) {
-        if (!chainRewritten.has(slot)) {
-          chainRewritten.add(slot);
-          checkedClean.delete(slot);
-          notes.push(`round ${round}: the ${slot} chain sent back: ${problems.join("; ")}`);
-          messages.push(`chain-${slot}.json has these problems. Write it again without them, then write its cards again from the new chain:\n${problems.map((x) => `- ${x}`).join("\n")}`);
-        } else {
-          dropped.set(slot, `still not right after one rewrite: ${problems.join("; ")}`);
-          notes.push(`round ${round}: the ${slot} chain not imported: ${problems.join("; ")}`);
-        }
-        continue;
-      }
-      const layers = chains.get(slot);
-      if (!layers) continue;
-      // A child's cards get one rewrite for the code checks, as the API's build asks once more; after it, cards still
-      // failing a check are saved held back, as the build saves them.
-      for (const k of kids) {
-        const name = cardFile(slot, k.nickname);
-        const res = cardsFrom(readJson(join(dir, name)), layers);
-        const text = cardProblemsText(res);
-        const at = `${slot}:${k.id}`;
-        if (text.length && !cardsRewritten.has(at)) {
-          cardsRewritten.add(at);
-          notes.push(`round ${round}: ${name} sent back: ${text.join("; ")}`);
-          messages.push(`${name} has these problems. Write all four cards again and fix them:\n${text.map((x) => `- ${x}`).join("\n")}`);
-        } else if (res.cards) cards.set(at, { cards: res.cards, problems: res.problems });
-        else {
-          dropped.set(slot, `${name}: ${text.join("; ")}`);
-          notes.push(`round ${round}: the ${slot} tile not imported: ${name} is not four cards after its rewrite`);
-        }
+    const back: DaySlot[] = [];
+    for (const [slot, list] of problems) {
+      if (!rewritten.has(slot)) {
+        rewritten.add(slot);
+        back.push(slot);
+        notes.push(`round ${round}: the ${slot} layers sent back: ${list.join("; ")}`);
+      } else {
+        dropped.set(slot, `still named after one rewrite: ${list.join("; ")}`);
+        notes.push(`round ${round}: the ${slot} layers not imported: ${list.join("; ")}`);
       }
     }
-    if (messages.length === 0) break;
-    if (round === 3) {
-      notes.push("three rounds ended with files still sent back");
-      break;
-    }
-    writer = await session(r, { label: `${label}-${round + 1}`, cwd: dir, logDir: join(r.folder, "sessions"), system, prompt: messages.join("\n\n"), setting: WRITERS.day, tools, resume: writer.sessionId });
+    if (back.length === 0 && slots.every((s) => clean.has(s) || dropped.has(s))) break;
+    if (round === 3) break;
+    await Promise.all(
+      back.map((slot) =>
+        session(r, {
+          label: `${label}-layers-${slot}-2`,
+          cwd: dirOf(slot),
+          logDir: join(r.folder, "sessions"),
+          system,
+          prompt: `chain.json has these problems. Write it again without them, under the same name:\n${problems.get(slot)!.map((x) => `- ${x}`).join("\n")}`,
+          setting: roles.layers,
+          tools: FILE_TOOLS,
+          resume: sessions.get(slot),
+        }),
+      ),
+    );
   }
-  // Imported: a chain found clean by the fact-check, with every child's four cards. Anything else is not.
   for (const slot of slots) {
     if (dropped.has(slot)) continue;
     if (!chains.has(slot)) dropped.set(slot, "no chain that passes the build's checks");
-    else if (!checkedClean.has(slot)) dropped.set(slot, "the fact-check never found this chain clean");
-    else if (kids.some((k) => !cards.has(`${slot}:${k.id}`))) dropped.set(slot, "a child's cards were still sent back when the rounds ended");
+    else if (!clean.has(slot)) dropped.set(slot, "the fact-check never found this chain clean");
   }
   for (const s of dropped.keys()) chains.delete(s);
-  for (const at of [...cards.keys()]) if (!chains.has(at.split(":")[0] as DaySlot)) cards.delete(at);
-  return { chains, cards, dropped: [...dropped].map(([slot, why]) => ({ slot, why })), notes };
+  return { chains, dropped, notes };
+}
+
+// --- The cards: one session a child and tile, as the API's card call is, given cardPrompt()'s own words ---
+
+const nick = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+async function cardsStage(r: Run, input: DayInput, chains: Map<DaySlot, IdeaLayer[]>, label: string): Promise<{ cards: Map<string, { cards: CardBody[]; problems: string[][] }>; dropped: Map<DaySlot, string>; notes: string[] }> {
+  const { p, day, topics } = input;
+  const system = sessionSystem("cards");
+  const plans = new Map(p.children.map((k) => [k.id, childPlan(p.week, k, 7)]));
+  const jobs = [...chains].flatMap(([slot, layers]) => p.children.map((child) => ({ slot, layers, child, dir: join(r.folder, `${label}-cards-${slot}-${nick(child.nickname)}`) })));
+  const ids = new Map<string, string>();
+  await pool(jobs, CARD_SESSIONS_AT_ONCE, async (j) => {
+    mkdirSync(j.dir, { recursive: true });
+    const topic = topics.get(j.slot)!;
+    const at = `${day}:${j.slot}`;
+    const plan = plans.get(j.child.id)!;
+    const ctx: CardContext = {
+      child: j.child,
+      chain: { day, slot: j.slot, topic, layers: j.layers } as IdeaChain,
+      lens: plan.lensOf.get(at)!,
+      door: plan.doors.get(at) ?? null,
+      statement: p.statement,
+      learns: p.learns,
+      perspective: topic.perspective,
+      valuesPoints: topic.valuesPoints.map((n) => ({ number: n, name: p.pointNames.get(n) ?? `point ${n}` })),
+    };
+    write(join(j.dir, "task.md"), [`# ${j.child.nickname}'s cards for the ${j.slot} tile, day ${day}: write cards.json`, "", cardPrompt(ctx)].join("\n"));
+    const s = await session(r, { label: `${label}-cards-${j.slot}-${nick(j.child.nickname)}-1`, cwd: j.dir, logDir: join(r.folder, "sessions"), system, prompt: READ_AND_DO, setting: roles.cards, tools: FILE_TOOLS });
+    ids.set(j.dir, s.sessionId);
+  });
+
+  // One rewrite for the code checks, as the API's build asks once more; after it, cards still failing a check are
+  // saved held back, as the build saves them. A file that is still not four cards leaves its tile out.
+  const notes: string[] = [];
+  const back = jobs.filter((j) => cardProblemsText(cardsFrom(readJson(join(j.dir, "cards.json")), j.layers)).length);
+  await pool(back, CARD_SESSIONS_AT_ONCE, async (j) => {
+    const text = cardProblemsText(cardsFrom(readJson(join(j.dir, "cards.json")), j.layers));
+    notes.push(`${j.slot}, ${j.child.nickname}: sent back: ${text.join("; ")}`);
+    await session(r, { label: `${label}-cards-${j.slot}-${nick(j.child.nickname)}-2`, cwd: j.dir, logDir: join(r.folder, "sessions"), system, prompt: `cards.json has these problems. Write all four cards again and fix them:\n${text.map((x) => `- ${x}`).join("\n")}`, setting: roles.cards, tools: FILE_TOOLS, resume: ids.get(j.dir) });
+  });
+  const cards = new Map<string, { cards: CardBody[]; problems: string[][] }>();
+  const dropped = new Map<DaySlot, string>();
+  for (const j of jobs) {
+    const res = cardsFrom(readJson(join(j.dir, "cards.json")), j.layers);
+    if (res.cards) cards.set(`${j.slot}:${j.child.id}`, { cards: res.cards, problems: res.problems });
+    else dropped.set(j.slot, `${j.child.nickname}'s cards: ${res.whole}`);
+  }
+  for (const at of [...cards.keys()]) if (dropped.has(at.split(":")[0] as DaySlot)) cards.delete(at);
+  return { cards, dropped, notes };
 }
 
 // --- Commands ---
@@ -478,7 +513,7 @@ function newRun(name: string): Run {
   const folder = join(ROOT, `${stamp()}-${name}`);
   mkdirSync(join(folder, "sessions"), { recursive: true });
   log(`Work folder: ${folder}`);
-  return { command: process.argv.slice(2).join(" "), started: new Date().toISOString(), folder, checker: checker.name, sessions: [], lessons: [], day: {}, api: { flags: 0, gate: 0 } };
+  return { command: process.argv.slice(2).join(" "), started: new Date().toISOString(), folder, roles, sessions: [], lessons: [], days: [], day: {}, api: { flags: 0, gate: 0 } };
 }
 
 function finish(r: Run) {
@@ -496,56 +531,62 @@ function finish(r: Run) {
 async function dayCommand() {
   const week = Number(args.week);
   const day = Number(args.day);
-  if (!Number.isInteger(week) || !Number.isInteger(day) || day < 1 || day > 7) throw new Error("npm run author:day -- --week 7 --day 1 [--start YYYY-MM-DD]");
-  const p0 = await prepareWeek(db, { week, start: args.start });
-  if (p0.existing?.week_start && args.start && p0.existing.week_start !== args.start) throw new Error(`Week ${week} already starts ${p0.existing.week_start}.`);
-  const flagMeter = makeMeter();
-  const deps = makeRoundDeps(db, { complete: meteredComplete(flagMeter), meter: flagMeter }, { prefix: "session" });
-  const needs = nextNeeds(p0.gaps.filter((g) => g.day === day), p0.start, await deps.takenHolidays(p0.family.id, week));
-  log(`Week ${week}, day ${day}: ${addDays(p0.start, day - 1)}. Tiles: ${p0.plan.slots.join(", ")}. Lessons to write: ${needs.map((n) => n.slot).join(", ") || "none"}.`);
-  log(`Children: ${p0.children.map((k) => `${k.nickname} (age ${k.age}, ${k.reading})`).join("; ")}.`);
-  log(`Settings: lessons ${WRITERS.lessons.name}, day ${WRITERS.day.name}, fact-check ${checker.name}.`);
+  if (!Number.isInteger(week) || !Number.isInteger(day) || day < 1 || day > 7) throw new Error("npm run author:day -- --week 7 --day 1 [--days N] [--start YYYY-MM-DD]");
+  const first = await prepareWeek(db, { week, start: args.start });
+  if (first.existing?.week_start && args.start && first.existing.week_start !== args.start) throw new Error(`Week ${week} already starts ${first.existing.week_start}.`);
+  const plan = daysToWrite(week, day, first.start, settings.days);
+  const kids = first.children;
+  log(`This run writes ${plan.length} day${plan.length === 1 ? "" : "s"}: ${plan.map((d) => `week ${d.week} day ${d.day} (${addDays(d.start, d.day - 1)})`).join(", ")}.`);
+  log(`Each day: ${first.plan.slots.length} tiles (${first.plan.slots.join(", ")}), so ${plan.length * first.plan.slots.length} lessons and ${plan.length * first.plan.slots.length * kids.length * 4} cards for ${kids.length} children (${kids.map((k) => `${k.nickname}, age ${k.age}`).join("; ")}).`);
+  printRoles();
   if (args.plan) return log("--plan: no session started, nothing written, nothing spent.");
   account();
-  const r = newRun(`week${week}-day${day}`);
+  const r = newRun(`week${week}-day${day}${plan.length > 1 ? `-${plan.length}days` : ""}`);
   try {
-    if (needs.length) await lessonsStage(r, p0, needs, deps);
-    await deps.recordRun(p0.family.id, week, true);
-    r.api.flags = runRow("lessons", flagMeter.usage(), { ok: true, startedAt: new Date() }).cost ?? 0;
+    for (const d of plan) {
+      const label = `w${d.week}d${d.day}`;
+      log(`\n== Week ${d.week}, day ${d.day} (${addDays(d.start, d.day - 1)})`);
+      const flagMeter = makeMeter();
+      const deps = makeRoundDeps(db, { complete: roleComplete(roles.flag, flagMeter), meter: flagMeter }, { prefix: "session" });
+      const p0 = await prepareWeek(db, { week: d.week, start: d.start });
+      const needs = nextNeeds(p0.gaps.filter((g) => g.day === d.day), p0.start, await deps.takenHolidays(p0.family.id, d.week));
+      const articles = needs.length ? await lessonsStage(r, label, p0, needs, deps) : new Map<DaySlot, string>();
+      await deps.recordRun(p0.family.id, d.week, true);
+      const flags = runRow("lessons", flagMeter.usage(), { ok: true, startedAt: new Date() }).cost ?? 0;
+      r.api.flags += flags;
 
-    const p = await prepareWeek(db, { week, start: p0.start });
-    const gapSlots = new Set(p.gaps.filter((g) => g.day === day).map((g) => g.slot));
-    const topics = new Map<DaySlot, WeekTopic>();
-    for (const slot of p.plan.slots) if (!gapSlots.has(slot)) topics.set(slot, topicForDay(p.plan, slot, day));
-    if (topics.size === 0) throw new Error(`Day ${day} has no lesson on any tile: nothing to build.`);
-    const articles = new Map<DaySlot, string>();
-    for (const row of r.lessons) {
-      const l = readJson<LessonFile>(join(r.folder, "lessons", `lesson-${String(row.tile)}.json`));
-      const a = l ? articleOf(join(r.folder, "lessons", l.found)) : null;
-      if (a && row.key) articles.set(row.tile as DaySlot, `"${a.title}":\n\n${a.text}`);
+      const p = await prepareWeek(db, { week: d.week, start: p0.start });
+      const gapSlots = new Set(p.gaps.filter((g) => g.day === d.day).map((g) => g.slot));
+      const topics = new Map<DaySlot, WeekTopic>();
+      for (const slot of p.plan.slots) if (!gapSlots.has(slot)) topics.set(slot, topicForDay(p.plan, slot, d.day));
+      if (topics.size === 0) throw new Error(`Day ${d.day} of week ${d.week} has no lesson on any tile: nothing to build.`);
+      const input: DayInput = { p, day: d.day, topics, articles };
+      const layers = await layersStage(r, input, label);
+      const cardsOut = await cardsStage(r, input, layers.chains, label);
+      const kept = [...layers.chains.keys()].filter((s) => !cardsOut.dropped.has(s));
+      const row: Record<string, unknown> = { label, week: d.week, day: d.day, tiles: [...topics.keys()], kept, dropped: [...layers.dropped, ...cardsOut.dropped].map(([slot, why]) => ({ slot, why })), notes: [...layers.notes, ...cardsOut.notes] };
+      r.days.push(row);
+      if (kept.length === 0) throw new Error(`No tile of week ${d.week} day ${d.day} was imported: nothing to build.`);
+
+      // The import: the build's own path, with the sessions' checked layers and cards as its two writers.
+      const writers: Writers = {
+        writeIdeaChain: async (slot, dd) => ({ day: dd, slot, topic: topics.get(slot)!, layers: layers.chains.get(slot)!, asked: 1 }) as IdeaChain,
+        writeCards: async (ctx) => {
+          const c = cardsOut.cards.get(`${ctx.chain.slot}:${ctx.child.id}`)!;
+          return { cards: c.cards, asked: 1, problems: c.problems };
+        },
+      };
+      const gateMeter = makeMeter();
+      const pp: Prepared = { ...p, plan: { ...p.plan, slots: kept }, gaps: p.gaps.filter((g) => g.day !== d.day) };
+      const built = await buildDays(pp, { day: d.day }, { complete: roleComplete(roles.gate, gateMeter), meter: gateMeter, gate: await roleGate(p.family.id), pendingOnly: true, writers });
+      const gate = runRow("week:build", gateMeter.usage(), { ok: true, startedAt: new Date() }).cost ?? 0;
+      r.api.gate += gate;
+      const g = built.gate;
+      Object.assign(row, { theme: built.report.themeId, cards: built.report.children.reduce((n, c) => n + c.cards, 0), heldByChecks: built.report.children.flatMap((c) => c.heldBack), gate: g && { passed: g.passed, byCode: g.blockedByCode, byModel: g.blockedByModel, pending: g.pending, heldBack: g.heldBack }, gateError: built.gateError });
+      log(`Imported: theme ${built.report.themeId}, ${String(row.cards)} cards; held back by the card checks ${built.report.children.reduce((n, c) => n + c.heldBack.length, 0)}; the gate passed ${g?.passed ?? "?"}, held back ${g ? g.blockedByCode + g.blockedByModel : "?"}, left pending ${g?.pending ?? "?"}.`);
+      write(join(r.folder, "run.json"), JSON.stringify(r, null, 2));
+      if (r.api.flags + r.api.gate > RUN_LINE) throw new Error(`Past the $${RUN_LINE} run line: stopped before the next day.`);
     }
-    const out = await dayStage(r, { p, day, topics, articles }, "day");
-    const kept = [...out.chains.keys()];
-    r.day = { tiles: [...topics.keys()], kept, dropped: out.dropped, notes: out.notes };
-    if (kept.length === 0) throw new Error("No chain was imported: nothing to build.");
-
-    // The import: the build's own path, with the session's checked chains and cards as its two writers.
-    const writers: Writers = {
-      writeIdeaChain: async (slot, d) => ({ day: d, slot, topic: topics.get(slot)!, layers: out.chains.get(slot)!, asked: 1 }) as IdeaChain,
-      writeCards: async (ctx) => {
-        const c = out.cards.get(`${ctx.chain.slot}:${ctx.child.id}`)!;
-        return { cards: c.cards, asked: 1, problems: c.problems };
-      },
-    };
-    const gateMeter = makeMeter();
-    const setup = await gateSetup(db, p.family.id);
-    const pp: Prepared = { ...p, plan: { ...p.plan, slots: kept }, gaps: p.gaps.filter((g) => g.day !== day) };
-    const built = await buildDays(pp, { day }, { complete: meteredComplete(gateMeter), meter: gateMeter, gate: setup, pendingOnly: true, writers });
-    r.api.gate = runRow("week:build", gateMeter.usage(), { ok: true, startedAt: new Date() }).cost ?? 0;
-    const g = built.gate;
-    r.day = { ...r.day, theme: built.report.themeId, cards: built.report.children.reduce((n, c) => n + c.cards, 0), heldByChecks: built.report.children.flatMap((c) => c.heldBack), gate: g && { passed: g.passed, byCode: g.blockedByCode, byModel: g.blockedByModel, pending: g.pending, heldBack: g.heldBack }, gateError: built.gateError };
-    log(`\nImported: theme ${built.report.themeId}, ${String(r.day.cards)} cards; held back by the card checks ${built.report.children.reduce((n, c) => n + c.heldBack.length, 0)}; the gate passed ${g?.passed ?? "?"}, held back ${g ? g.blockedByCode + g.blockedByModel : "?"}, left pending ${g?.pending ?? "?"}.`);
-    if (r.api.flags + r.api.gate > RUN_LINE) log(`Past the $${RUN_LINE} run line.`);
   } catch (e) {
     r.stopped = e instanceof Error ? e.message : String(e);
     log(`\nStopped: ${r.stopped}`);
@@ -558,7 +599,7 @@ async function dayCommand() {
 async function compareCommand() {
   const week = Number(args.week);
   const day = Number(args.day);
-  if (!Number.isInteger(week) || !Number.isInteger(day)) throw new Error("npm run author -- compare --week 6 --day 3");
+  if (!Number.isInteger(week) || !Number.isInteger(day)) throw new Error("npm run author -- compare --week 6 --day 7");
   const p = await prepareWeek(db, { week });
   if (!p.existing) throw new Error(`Week ${week} is not built: nothing to compare with.`);
   const date = addDays(p.start, day - 1);
@@ -571,35 +612,46 @@ async function compareCommand() {
     topics.set(row.slot, t);
   }
   log(`Week ${week}, day ${day} (${date}): ${[...topics].map(([s, t]) => `${s} "${t.title}"`).join("; ")}.`);
+  printRoles(["layers", "chain-check", "cards", "gate"]);
   account();
   const r = newRun(`compare-week${week}-day${day}`);
   try {
-    const out = await dayStage(r, { p, day, topics, articles: new Map() }, "day");
-    // The session's cards through the gate in memory: nothing is written to the database.
-    const setup = await gateSetup(db, p.family.id);
+    const input: DayInput = { p, day, topics, articles: new Map() };
+    const layers = await layersStage(r, input, "day");
+    // Cards for every chain that passes the build's checks, imported or not, so the pairs compare the writers; whether a
+    // tile passed the fact-check is its own measure.
+    const written = new Map<DaySlot, IdeaLayer[]>();
+    for (const slot of topics.keys()) {
+      const res = chainFrom(readJson(join(r.folder, `day-layers-${slot}`, "chain.json")), topics.get(slot)!.items);
+      if (res.layers) written.set(slot, res.layers);
+    }
+    const cardsOut = await cardsStage(r, input, written, "day");
+    const imported = new Set([...layers.chains.keys()].filter((s) => !cardsOut.dropped.has(s)));
+
+    // The imported tiles' cards through the gate in memory: nothing is written to the database.
     const gateMeter = makeMeter();
     const cards: GateCard[] = [];
-    const bodies: Record<string, CardBody> = {};
-    for (const [at, c] of out.cards) {
+    const bodies: Record<string, { body: CardBody; imported: boolean }> = {};
+    for (const [at, c] of cardsOut.cards) {
       const [slot, childId] = at.split(":") as [DaySlot, string];
       const topic = topics.get(slot)!;
       c.cards.forEach((body, i) => {
         const id = `${slot}:${childId}:${i + 1}`;
-        bodies[id] = body;
+        bodies[id] = { body, imported: imported.has(slot) };
+        if (!imported.has(slot)) return;
         const problems = c.problems[i] ?? [];
         cards.push({ id, childId, label: `${date} ${slot}, layer ${i + 1}`, policy: problems.length ? "blocked" : "pending", notes: problems.length ? { validation: problems } : null, body, subjects: topic.valuesPoints, perspective: topic.perspective });
       });
     }
-    const gated = await gateInMemory(setup, cards, meteredComplete(gateMeter));
+    const gated = await gateInMemory(await roleGate(p.family.id), cards, roleComplete(roles.gate, gateMeter));
     const report = gated.report;
-    const verdicts = Object.fromEntries(gated.verdicts);
     r.api.gate = runRow("gate", gateMeter.usage(), { ok: true, startedAt: new Date() }).cost ?? 0;
     const api = (await db.from("cards").select("id, child_id, slot, layer, policy, policy_notes, body").eq("theme_id", p.existing.id).eq("day", date)).data as { id: string; child_id: string; slot: DaySlot; layer: number; policy: string; policy_notes: PolicyNotes | null; body: CardBody }[];
     const apiCount = { cards: api.length, passed: api.filter((c) => c.policy === "passed").length, byChecks: api.filter((c) => c.policy === "blocked" && c.policy_notes?.validation?.length && !c.policy_notes.gate).length, byGate: api.filter((c) => c.policy === "blocked" && c.policy_notes?.gate).length };
-    const sessionCount = { cards: cards.length, passed: report.passed, byChecks: report.heldBackByChecks, byGate: report.blockedByCode + report.blockedByModel, pending: report.pending };
-    r.day = { date, tiles: [...topics.keys()], kept: [...out.chains.keys()], dropped: out.dropped, notes: out.notes, session: sessionCount, api: apiCount, gateHeld: report.heldBack };
-    write(join(r.folder, "cards.json"), JSON.stringify({ date, week, day, topics: Object.fromEntries([...topics].map(([s, t]) => [s, { title: t.title, items: t.items.map((i) => ({ id: i.id, title: i.title, type: i.type })) }])), children: Object.fromEntries(p.children.map((k) => [k.id, k.nickname])), session: Object.fromEntries(Object.entries(bodies).map(([id, b]) => [id, { body: b, verdict: verdicts[id]?.policy ?? cards.find((c) => c.id === id)!.policy }])), api: api.map((c) => ({ slot: c.slot, child: c.child_id, layer: c.layer, body: c.body, policy: c.policy })) }, null, 2));
-    log(`\nSession's cards: ${sessionCount.cards}; passed ${sessionCount.passed}; held by the card checks ${sessionCount.byChecks}; held by the gate ${sessionCount.byGate}; pending ${sessionCount.pending}.`);
+    const sessionCount = { written: Object.keys(bodies).length, imported: cards.length, passed: report.passed, byChecks: report.heldBackByChecks, byGate: report.blockedByCode + report.blockedByModel, pending: report.pending };
+    r.day = { date, tiles: [...topics.keys()], kept: [...imported], dropped: [...layers.dropped, ...cardsOut.dropped].map(([slot, why]) => ({ slot, why })), notes: [...layers.notes, ...cardsOut.notes], session: sessionCount, api: apiCount, gateHeld: report.heldBack };
+    write(join(r.folder, "cards.json"), JSON.stringify({ date, week, day, topics: Object.fromEntries([...topics].map(([s, t]) => [s, { title: t.title, items: t.items.map((i) => ({ id: i.id, title: i.title, type: i.type })) }])), children: Object.fromEntries(p.children.map((k) => [k.id, k.nickname])), session: Object.fromEntries(Object.entries(bodies).map(([id, b]) => [id, { body: b.body, imported: b.imported, verdict: gated.verdicts.get(id)?.policy ?? null }])), api: api.map((c) => ({ slot: c.slot, child: c.child_id, layer: c.layer, body: c.body, policy: c.policy })) }, null, 2));
+    log(`\nSession's cards: ${sessionCount.written} written, ${sessionCount.imported} imported; passed ${sessionCount.passed}; held by the card checks ${sessionCount.byChecks}; held by the gate ${sessionCount.byGate}; pending ${sessionCount.pending}.`);
     log(`API's cards:     ${apiCount.cards}; passed ${apiCount.passed}; held by the card checks ${apiCount.byChecks}; held by the gate ${apiCount.byGate}.`);
   } catch (e) {
     r.stopped = e instanceof Error ? e.message : String(e);
@@ -610,17 +662,18 @@ async function compareCommand() {
   }
 }
 
-// The same chain fact-check on the API's own chains for a built day, so the two writers are held to one check. Nothing
+// The same chain fact-check on the API's own layers for a built day, so the two writers are held to one check. Nothing
 // is sent back and nothing is written to the database: it counts what the checker names.
 async function checkApiCommand() {
   const week = Number(args.week);
   const day = Number(args.day);
-  if (!Number.isInteger(week) || !Number.isInteger(day)) throw new Error("npm run author -- check-api --week 6 --day 7 [--checker <setting>]");
+  if (!Number.isInteger(week) || !Number.isInteger(day)) throw new Error("npm run author -- check-api --week 6 --day 7");
   const p = await prepareWeek(db, { week });
   if (!p.existing) throw new Error(`Week ${week} is not built.`);
   const rows = (await db.from("ideas").select("slot, topic_id, layer, title, statement, question, answer_key, content_item_id").eq("theme_id", p.existing.id).eq("day", day).order("layer")).data as { slot: DaySlot; topic_id: string; layer: number; title: string; statement: string; question: string; answer_key: { accept: string[]; rubric: string }; content_item_id: string | null }[];
+  printRoles(["chain-check"]);
   account();
-  const r = newRun(`check-api-week${week}-day${day}-${checker.name}`);
+  const r = newRun(`check-api-week${week}-day${day}`);
   const cdir = join(r.folder, "check");
   mkdirSync(cdir, { recursive: true });
   const slots = [...new Set(rows.map((x) => x.slot))];
@@ -632,7 +685,7 @@ async function checkApiCommand() {
   }
   write(join(cdir, "task.md"), ["# Idea chains to check", "", ...slots.map((s) => `- chain-${s}.md (an idea chain): write check-${s}.json`)].join("\n"));
   try {
-    await session(r, { label: `check-api-${checker.name}`, cwd: cdir, logDir: join(r.folder, "sessions"), system: sessionSystem("check"), prompt: READ_AND_DO, setting: checker, tools: ["Read", "Write", "Glob", "Grep"] });
+    await session(r, { label: "check-api", cwd: cdir, logDir: join(r.folder, "sessions"), system: sessionSystem("check"), prompt: READ_AND_DO, setting: roles["chain-check"], tools: FILE_TOOLS });
     const named = Object.fromEntries(slots.map((s) => [s, readChainCheck(readJson(join(cdir, `check-${s}.json`)))?.unsupported ?? null]));
     r.day = { named };
     for (const [s, list] of Object.entries(named)) log(`  ${s}: ${list === null ? "no verdict" : list.length ? `${list.length} named: ${list.map((u) => `layer ${u.layer}: ${u.claim}`).join("; ")}` : "clean"}`);
@@ -648,20 +701,8 @@ const cardHtml = (b: CardBody) =>
 function pairsCommand() {
   const run = args.run;
   if (!run) throw new Error("npm run author -- pairs --run <compare run folder>");
-  const data = readJson<{ date: string; topics: Record<string, { title: string; items: { title: string }[] }>; children: Record<string, string>; session: Record<string, { body: CardBody }>; api: { slot: DaySlot; child: string; layer: number; body: CardBody }[] }>(join(run, "cards.json"));
+  const data = readJson<{ date: string; topics: Record<string, { title: string; items: { title: string }[] }>; children: Record<string, string>; session: Record<string, { body: CardBody; imported: boolean }>; api: { slot: DaySlot; child: string; layer: number; body: CardBody }[] }>(join(run, "cards.json"));
   if (!data) throw new Error(`No cards.json in ${run}`);
-  // The session's last version of every tile's cards, imported or not: the pairs compare the two writers; whether a
-  // tile passed the fact-check is its own measure. A tile not imported is marked in the key.
-  const imported = new Set(Object.keys(data.session).map((id) => id.split(":")[0]));
-  for (const slot of Object.keys(data.topics) as DaySlot[]) {
-    if (imported.has(slot)) continue;
-    const chain = chainFrom(readJson(join(run, "day", `chain-${slot}.json`)), []);
-    if (!chain.layers) continue;
-    for (const [childId, nickname] of Object.entries(data.children)) {
-      const res = cardsFrom(readJson(join(run, "day", cardFile(slot, nickname))), chain.layers);
-      res.cards?.forEach((body, i) => (data.session[`${slot}:${childId}:${i + 1}`] = { body }));
-    }
-  }
   const all: PairKey[] = data.api.filter((a) => data.session[`${a.slot}:${a.child}:${a.layer}`]).map((a) => ({ slot: a.slot, child: a.child, layer: a.layer }));
   const seed = Number(args.seed ?? Date.now() % 100000);
   const rand = seeded(seed);
@@ -669,10 +710,10 @@ function pairsCommand() {
   const key: { pair: number; slot: string; child: string; layer: number; A: string; B: string; imported: boolean }[] = [];
   const sections = picked.map((k, i) => {
     const api = data.api.find((a) => a.slot === k.slot && a.child === k.child && a.layer === k.layer)!.body;
-    const ses = data.session[`${k.slot}:${k.child}:${k.layer}`].body;
+    const ses = data.session[`${k.slot}:${k.child}:${k.layer}`];
     const sessionFirst = rand() < 0.5;
-    key.push({ pair: i + 1, slot: k.slot, child: data.children[k.child], layer: k.layer, A: sessionFirst ? "session" : "api", B: sessionFirst ? "api" : "session", imported: imported.has(k.slot) });
-    const [a, b] = sessionFirst ? [ses, api] : [api, ses];
+    key.push({ pair: i + 1, slot: k.slot, child: data.children[k.child], layer: k.layer, A: sessionFirst ? "session" : "api", B: sessionFirst ? "api" : "session", imported: ses.imported });
+    const [a, b] = sessionFirst ? [ses.body, api] : [api, ses.body];
     const topic = data.topics[k.slot];
     return `<section><h2>Pair ${i + 1}</h2><p class="m">${esc(data.children[k.child])}'s ${esc(k.slot)} card, layer ${k.layer} of 4. The lesson: ${esc(topic.title)}${topic.items[0] ? `; the picture or recording: ${esc(topic.items[0].title)}` : ""}.</p><div class="row"><div class="card"><div class="tag">A</div>${cardHtml(a)}</div><div class="card"><div class="tag">B</div>${cardHtml(b)}</div></div><p class="pick">Which would you rather he had? &nbsp; A ☐ &nbsp; B ☐ &nbsp; no difference ☐</p></section>`;
   });
@@ -684,36 +725,35 @@ h1{font-size:1.4rem}section{border-top:1px solid var(--line);padding:12px 0}.m{c
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:700px){.row{grid-template-columns:1fr}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;position:relative}.tag{position:absolute;top:8px;right:12px;font-weight:bold;color:var(--muted)}
 .card h3{margin:0 24px 6px 0;font-size:1.05rem}.q,.o{margin:6px 0}.h{margin:4px 0 4px 20px;padding:0}.pick{font-weight:bold}
-</style></head><body><main><h1>Ten blind pairs, test's ${esc(data.date)}</h1><p class="m">Each pair is the same lesson, child and layer, written twice: once by the app's API calls, once by a Claude session. Which is which is not shown, and the order changes from pair to pair. For each, which card would you rather the boy had: A, B, or no difference? Answer Code with ten letters, such as "A B = A …", using = for no difference.</p>${sections.join("")}</main></body></html>`;
-  write(join(ROOT, "blind-pairs.html"), html);
-  write(join(ROOT, "blind-pairs-key.json"), JSON.stringify({ run, seed, key }, null, 2));
-  log(`Ten pairs from ${all.length}: ${join(ROOT, "blind-pairs.html")} (key beside it, seed ${seed}).`);
+</style></head><body><main><h1>Ten blind pairs, test's ${esc(data.date)}</h1><p class="m">Each pair is the same lesson, child and layer, written twice: once by the app's API calls, once by Claude sessions. Which is which is not shown, and the order changes from pair to pair. For each, which card would you rather the boy had: A, B, or no difference? Answer Code with ten letters, such as "A B = A …", using = for no difference.</p>${sections.join("")}</main></body></html>`;
+  const name = args.seed ? `blind-pairs-${seed}` : "blind-pairs";
+  write(join(ROOT, `${name}.html`), html);
+  write(join(ROOT, `${name}-key.json`), JSON.stringify({ run, seed, key }, null, 2));
+  log(`Ten pairs from ${all.length}: ${join(ROOT, `${name}.html`)} (key beside it, seed ${seed}).`);
 }
 
 async function plantedCommand() {
   const set = args.set;
-  if (!set || !existsSync(join(set, "task.md"))) throw new Error("npm run author -- planted --set <folder with task.md and key.json> --checker <setting>");
+  if (!set || !existsSync(join(set, "task.md"))) throw new Error("npm run author -- planted --set <folder with task.md and key.json> [--check model[:effort]]");
+  const checker = args.check ? parseSetting("check", args.check) : roles["lesson-check"];
+  log(`The fact-checker: ${settingText(checker)}.`);
   account();
-  const r = newRun(`planted-${checker.name}`);
+  const r = newRun(`planted-${checker.model.replace(/^claude-/, "")}-${checker.effort}`);
   const cdir = join(r.folder, "check");
   mkdirSync(cdir, { recursive: true });
   for (const f of readdirSync(set)) if (f !== "key.json") copyFileSync(join(set, f), join(cdir, f));
   try {
-    await session(r, { label: `planted-${checker.name}`, cwd: cdir, logDir: join(r.folder, "sessions"), system: sessionSystem("check"), prompt: READ_AND_DO, setting: checker, tools: ["Read", "Write", "Glob", "Grep"] });
-    const key = readJson<{ name: string; planted: { id: string; words: string[] }[] }[]>(join(set, "key.json"))!;
+    await session(r, { label: "planted", cwd: cdir, logDir: join(r.folder, "sessions"), system: sessionSystem("check"), prompt: READ_AND_DO, setting: checker, tools: FILE_TOOLS });
+    const key = readJson<{ name: string; planted: { id: string; words: string[] }[] }[]>(join(set, "key.json")) ?? [];
     const named: Record<string, { layer?: number; claim: string; why: string }[]> = {};
-    for (const k of key) named[k.name] = ((readJson<{ unsupported?: { layer?: number; claim: string; why: string }[] }>(join(cdir, `check-${k.name}.json`))?.unsupported) ?? []);
-    const caught: string[] = [];
-    const missed: string[] = [];
-    for (const k of key)
-      for (const pl of k.planted) {
-        const hit = named[k.name].some((u) => pl.words.every((w) => `${u.claim} ${u.why}`.toLowerCase().includes(w.toLowerCase())));
-        (hit ? caught : missed).push(pl.id);
-      }
-    const other = Object.entries(named).flatMap(([name, list]) => list.filter((u) => !key.find((k) => k.name === name)!.planted.some((pl) => pl.words.every((w) => `${u.claim} ${u.why}`.toLowerCase().includes(w.toLowerCase())))).map((u) => ({ name, ...u })));
+    for (const k of key) named[k.name] = readJson<{ unsupported?: { layer?: number; claim: string; why: string }[] }>(join(cdir, `check-${k.name}.json`))?.unsupported ?? [];
+    const hits = (pl: { words: string[] }, u: { claim: string; why: string }) => pl.words.every((w) => `${u.claim} ${u.why}`.toLowerCase().includes(w.toLowerCase()));
+    const caught = key.flatMap((k) => k.planted.filter((pl) => named[k.name].some((u) => hits(pl, u))).map((pl) => pl.id));
+    const missed = key.flatMap((k) => k.planted.filter((pl) => !named[k.name].some((u) => hits(pl, u))).map((pl) => pl.id));
+    const other = Object.entries(named).flatMap(([name, list]) => list.filter((u) => !key.find((k) => k.name === name)!.planted.some((pl) => hits(pl, u))).map((u) => ({ name, ...u })));
     r.day = { caught, missed, other };
-    write(join(r.folder, "score.json"), JSON.stringify({ setting: checker.name, caught, missed, other }, null, 2));
-    log(`\n${checker.name}: caught ${caught.length} of ${caught.length + missed.length} (${missed.length ? `missed ${missed.join(", ")}` : "none missed"}); ${other.length} other claims named, to be read by hand:`);
+    write(join(r.folder, "score.json"), JSON.stringify({ checker, caught, missed, other }, null, 2));
+    log(`\n${settingText(checker)}: caught ${caught.length} of ${caught.length + missed.length} (${missed.length ? `missed ${missed.join(", ")}` : "none missed"}); ${other.length} other claims named, to be read by hand:`);
     for (const o of other) log(`  ${o.name}${o.layer ? ` layer ${o.layer}` : ""}: ${o.claim} (${o.why})`);
   } finally {
     finish(r);
@@ -725,4 +765,4 @@ else if (command === "compare") await compareCommand();
 else if (command === "pairs") pairsCommand();
 else if (command === "planted") await plantedCommand();
 else if (command === "check-api") await checkApiCommand();
-else throw new Error(`No command "${command}": day, compare, pairs or planted.`);
+else throw new Error(`No command "${command}": day, compare, check-api, pairs or planted.`);

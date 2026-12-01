@@ -20,25 +20,66 @@ import type { IdeaLayer, OfferedItem } from "./types.ts";
 
 // --- The sessions ---
 
-export type SessionKind = "lessons" | "day" | "check";
+// lessons: the lesson writer. layers: one tile's four layers (session-day.md). cards: one child's four cards for one
+// tile (session-cards.md). check: a fresh fact-checker, of lessons by lesson-check.md and of layers by ideas.md's rule.
+export type SessionKind = "lessons" | "layers" | "cards" | "check";
 
-// A model and an effort for a session. "default" leaves the effort to the model's own.
-export type Effort = "low" | "medium" | "high" | "xhigh" | "max" | "default";
+// A model and an effort. "default" leaves the effort to the model's own (medium on Opus 5.5 and Haiku 5.5, high on
+// Sonnet 5.5).
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max", "default"] as const;
+export type Effort = (typeof EFFORTS)[number];
 export type Setting = { name: string; model: string; effort: Effort };
 
-export const SETTINGS: Record<string, Setting> = {
-  "opus-high": { name: "opus-high", model: "claude-opus-5-5", effort: "high" },
-  "opus-medium": { name: "opus-medium", model: "claude-opus-5-5", effort: "medium" },
-  "sonnet-medium": { name: "sonnet-medium", model: "claude-sonnet-5-5", effort: "medium" },
-  "haiku-default": { name: "haiku-default", model: "claude-haiku-5-5", effort: "default" },
-};
+// Every model a run uses, each set by Brandon (1 Dec 2026: "the # of cards, and the agent model and effort level are
+// controlled by me directly when I use the session to create the cards. this includes all models used"). The defaults
+// are in author-settings.json at the repository's root; a run's --<role> model[:effort] changes one for that run.
+export const ROLES = ["lessons", "lesson-check", "layers", "chain-check", "cards", "flag", "gate"] as const;
+export type Role = (typeof ROLES)[number];
+export type Settings = { days: number; roles: Record<Role, Setting> };
 
-// Stop 1's design, with go's change (Brandon, 1 Dec 2026): the lesson writer on Opus at medium, the day writer on
-// Sonnet at medium, the fact-checker on whichever of SETTINGS the planted set chooses: Sonnet at medium, chosen on 1 Dec
-// 2026 (9 of 9 planted and real errors caught, no true claim named, half the price of Opus; Haiku caught 7 and named the
-// fable picture's fox a hare). Opus at high checked the proof's first run, and Sonnet found its final texts clean too.
-export const WRITERS = { lessons: SETTINGS["opus-medium"], day: SETTINGS["sonnet-medium"] };
-export const DEFAULT_CHECKER = SETTINGS["sonnet-medium"];
+const ALIASES: Record<string, string> = { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5", fable: "claude-fable-5-2" };
+
+// "opus", "claude-sonnet-5-5:high", "sonnet:default": a model, and an effort if given.
+export function parseSetting(name: string, text: string, fallbackEffort: Effort = "default"): Setting {
+  const [m, e] = text.trim().split(":");
+  const model = ALIASES[m.toLowerCase()] ?? m;
+  if (!/^claude-[a-z0-9-]+$/.test(model)) throw new Error(`${name}: "${m}" is not a model (opus, sonnet, haiku, or a claude-… id)`);
+  const effort = (e ?? fallbackEffort) as Effort;
+  if (!EFFORTS.includes(effort)) throw new Error(`${name}: effort "${e}" must be one of ${EFFORTS.join(", ")}`);
+  return { name, model, effort };
+}
+
+// The settings file, then the run's own changes. Throws, naming what is wrong, before any session starts.
+export function readSettings(file: unknown, overrides: Partial<Record<Role, string>> = {}, days?: string): Settings {
+  const f = file as { days?: unknown; roles?: Record<string, { model?: unknown; effort?: unknown }> } | null;
+  if (!f || typeof f !== "object" || !f.roles) throw new Error("author-settings.json has no roles");
+  const roles = {} as Record<Role, Setting>;
+  for (const role of ROLES) {
+    const r = f.roles[role];
+    if (!r || typeof r.model !== "string" || typeof r.effort !== "string") throw new Error(`author-settings.json: role "${role}" needs a model and an effort`);
+    const base = parseSetting(role, `${r.model}:${r.effort}`);
+    roles[role] = overrides[role] ? parseSetting(role, overrides[role]!, base.effort) : base;
+  }
+  const n = Number(days ?? f.days ?? 1);
+  if (!Number.isInteger(n) || n < 1 || n > 14) throw new Error(`days must be a whole number from 1 to 14, not "${days ?? f.days}"`);
+  return { days: n, roles };
+}
+
+export const settingText = (s: Setting) => `${s.model}${s.effort === "default" ? " at its default effort" : `, effort ${s.effort}`}`;
+
+// The days a run writes, from week W's day D, n of them, crossing into the next week after day 7 (Brandon, 1 Dec 2026:
+// "i might want to do more than 7 days of lessons to bank a few extra cards"). `start` is week W's first day.
+export function daysToWrite(week: number, day: number, start: string, n: number): { week: number; day: number; start: string }[] {
+  const out: { week: number; day: number; start: string }[] = [];
+  for (let i = 0; i < n; i++) {
+    const d = day - 1 + i;
+    const k = Math.floor(d / 7);
+    const at = new Date(`${start}T00:00:00Z`);
+    at.setUTCDate(at.getUTCDate() + 7 * k);
+    out.push({ week: week + k, day: (d % 7) + 1, start: at.toISOString().slice(0, 10) });
+  }
+  return out;
+}
 
 // --- What a lesson session hands back ---
 
