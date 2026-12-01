@@ -612,6 +612,37 @@ async function compareCommand() {
   }
 }
 
+// The same chain fact-check on the API's own chains for a built day, so the two writers are held to one check. Nothing
+// is sent back and nothing is written to the database: it counts what the checker names.
+async function checkApiCommand() {
+  const week = Number(args.week);
+  const day = Number(args.day);
+  if (!Number.isInteger(week) || !Number.isInteger(day)) throw new Error("npm run author -- check-api --week 6 --day 7 [--checker <setting>]");
+  const p = await prepareWeek(db, { week });
+  if (!p.existing) throw new Error(`Week ${week} is not built.`);
+  const rows = (await db.from("ideas").select("slot, topic_id, layer, title, statement, question, answer_key, content_item_id").eq("theme_id", p.existing.id).eq("day", day).order("layer")).data as { slot: DaySlot; topic_id: string; layer: number; title: string; statement: string; question: string; answer_key: { accept: string[]; rubric: string }; content_item_id: string | null }[];
+  account();
+  const r = newRun(`check-api-week${week}-day${day}-${checker.name}`);
+  const cdir = join(r.folder, "check");
+  mkdirSync(cdir, { recursive: true });
+  const slots = [...new Set(rows.map((x) => x.slot))];
+  for (const slot of slots) {
+    const mine = rows.filter((x) => x.slot === slot);
+    const topic = p.topicById.get(mine[0].topic_id)!;
+    const layers: IdeaLayer[] = mine.map((x) => ({ layer: x.layer as 1, title: x.title, statement: x.statement, question: x.question, answer_key: x.answer_key, content_item_id: x.content_item_id }));
+    write(join(cdir, `chain-${slot}.md`), chainText(slot, topic, layers, undefined));
+  }
+  write(join(cdir, "task.md"), ["# Idea chains to check", "", ...slots.map((s) => `- chain-${s}.md (an idea chain): write check-${s}.json`)].join("\n"));
+  try {
+    await session(r, { label: `check-api-${checker.name}`, cwd: cdir, logDir: join(r.folder, "sessions"), system: sessionSystem("check"), prompt: READ_AND_DO, setting: checker, tools: ["Read", "Write", "Glob", "Grep"] });
+    const named = Object.fromEntries(slots.map((s) => [s, readChainCheck(readJson(join(cdir, `check-${s}.json`)))?.unsupported ?? null]));
+    r.day = { named };
+    for (const [s, list] of Object.entries(named)) log(`  ${s}: ${list === null ? "no verdict" : list.length ? `${list.length} named: ${list.map((u) => `layer ${u.layer}: ${u.claim}`).join("; ")}` : "clean"}`);
+  } finally {
+    finish(r);
+  }
+}
+
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const cardHtml = (b: CardBody) =>
   `<h3>${esc(b.title)}</h3><p>${esc(b.text)}</p><p class="q"><b>Question:</b> ${esc(b.question)}</p><ol class="h">${b.hints.map((h) => `<li>${esc(h)}</li>`).join("")}</ol><p class="o"><b>Handoff:</b> ${esc(b.handoff)}</p>`;
@@ -621,16 +652,28 @@ function pairsCommand() {
   if (!run) throw new Error("npm run author -- pairs --run <compare run folder>");
   const data = readJson<{ date: string; topics: Record<string, { title: string; items: { title: string }[] }>; children: Record<string, string>; session: Record<string, { body: CardBody }>; api: { slot: DaySlot; child: string; layer: number; body: CardBody }[] }>(join(run, "cards.json"));
   if (!data) throw new Error(`No cards.json in ${run}`);
+  // The session's last version of every tile's cards, imported or not: the pairs compare the two writers; whether a
+  // tile passed the fact-check is its own measure. A tile not imported is marked in the key.
+  const imported = new Set(Object.keys(data.session).map((id) => id.split(":")[0]));
+  for (const slot of Object.keys(data.topics) as DaySlot[]) {
+    if (imported.has(slot)) continue;
+    const chain = chainFrom(readJson(join(run, "day", `chain-${slot}.json`)), []);
+    if (!chain.layers) continue;
+    for (const [childId, nickname] of Object.entries(data.children)) {
+      const res = cardsFrom(readJson(join(run, "day", cardFile(slot, nickname))), chain.layers);
+      res.cards?.forEach((body, i) => (data.session[`${slot}:${childId}:${i + 1}`] = { body }));
+    }
+  }
   const all: PairKey[] = data.api.filter((a) => data.session[`${a.slot}:${a.child}:${a.layer}`]).map((a) => ({ slot: a.slot, child: a.child, layer: a.layer }));
   const seed = Number(args.seed ?? Date.now() % 100000);
   const rand = seeded(seed);
   const picked = pickPairs(all, 10, rand);
-  const key: { pair: number; slot: string; child: string; layer: number; A: string; B: string }[] = [];
+  const key: { pair: number; slot: string; child: string; layer: number; A: string; B: string; imported: boolean }[] = [];
   const sections = picked.map((k, i) => {
     const api = data.api.find((a) => a.slot === k.slot && a.child === k.child && a.layer === k.layer)!.body;
     const ses = data.session[`${k.slot}:${k.child}:${k.layer}`].body;
     const sessionFirst = rand() < 0.5;
-    key.push({ pair: i + 1, slot: k.slot, child: data.children[k.child], layer: k.layer, A: sessionFirst ? "session" : "api", B: sessionFirst ? "api" : "session" });
+    key.push({ pair: i + 1, slot: k.slot, child: data.children[k.child], layer: k.layer, A: sessionFirst ? "session" : "api", B: sessionFirst ? "api" : "session", imported: imported.has(k.slot) });
     const [a, b] = sessionFirst ? [ses, api] : [api, ses];
     const topic = data.topics[k.slot];
     return `<section><h2>Pair ${i + 1}</h2><p class="m">${esc(data.children[k.child])}'s ${esc(k.slot)} card, layer ${k.layer} of 4. The lesson: ${esc(topic.title)}${topic.items[0] ? `; the picture or recording: ${esc(topic.items[0].title)}` : ""}.</p><div class="row"><div class="card"><div class="tag">A</div>${cardHtml(a)}</div><div class="card"><div class="tag">B</div>${cardHtml(b)}</div></div><p class="pick">Which would you rather he had? &nbsp; A ☐ &nbsp; B ☐ &nbsp; no difference ☐</p></section>`;
@@ -683,4 +726,5 @@ if (command === "day") await dayCommand();
 else if (command === "compare") await compareCommand();
 else if (command === "pairs") pairsCommand();
 else if (command === "planted") await plantedCommand();
+else if (command === "check-api") await checkApiCommand();
 else throw new Error(`No command "${command}": day, compare, pairs or planted.`);

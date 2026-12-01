@@ -161,7 +161,7 @@ describe("the blind pairs", () => {
 describe("a session runs on the subscription, with no key and no database", () => {
   it("takes every secret and the API key out of a session's environment", async () => {
     const { sessionEnv } = await import("../../scripts/author-session.ts");
-    const env = sessionEnv({ PATH: "p", USERPROFILE: "u", ANTHROPIC_API_KEY: "k", SUPABASE_SECRET_KEY: "s", NEXT_PUBLIC_SUPABASE_URL: "x", GOOGLE_APPLICATION_CREDENTIALS_JSON: "g", CRON_SECRET: "c", QUARK_TARGET: "test", CLAUDECODE: "1" } as NodeJS.ProcessEnv);
+    const env = sessionEnv({ PATH: "p", USERPROFILE: "u", ANTHROPIC_API_KEY: "k", SUPABASE_SECRET_KEY: "s", NEXT_PUBLIC_SUPABASE_URL: "x", GOOGLE_APPLICATION_CREDENTIALS_JSON: "g", CRON_SECRET: "c", QUARK_TARGET: "test", CLAUDECODE: "1" } as unknown as NodeJS.ProcessEnv);
     expect(Object.keys(env).sort()).toEqual(["PATH", "USERPROFILE"]);
   });
   it("starts every session restricted, with nothing asked and no connector", () => {
