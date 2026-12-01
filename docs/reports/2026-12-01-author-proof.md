@@ -163,3 +163,177 @@ might want to do more than 7 days of lessons to bank a few extra cards")."
 - **Changes one and two** are in the plan: four fact-checker settings (Opus 5.5 high, Opus 5.5 medium, Sonnet 5.5
   medium, Haiku 5.5 at its default effort); the load is a column, and the $10 line is gone from *do not build*.
 - **The two decisions** go to the log at the close.
+
+## Stop 2: Your look, on test (07:20 to 08:06)
+
+### Couldn't check
+
+- **The blind pairs page in Chrome.** The extension refused the file: "Can't interact with browser-internal or
+  unparseable URLs. Navigate to a web page first." I checked it by reading the file with node instead (my check 4).
+- **My first picture of the week page.** "Error capturing screenshot: CDP sendCommand "Page.captureScreenshot" timed
+  out after 30000ms on tab 1775816236. The renderer may be frozen or unresponsive." The second try, in a new tab, worked.
+- **Closing my second tab.** "Tab 1775816239 is not in Claude's tab group for this session." It may still be open in
+  your Chrome, on test's week 7 page.
+- **Your two `/usage` readings** are yours (*Before the job*, and after the look). They cover the whole job, my
+  building included; the run's own load is in table 1.
+- **No picture is committed**, as this project's reports keep none (the repository is public). The one picture is at
+  `C:\Users\BrandonReisen\quark-author\pictures\week7-day1-week-page.jpg`.
+
+### What was done
+
+- **The one command:** `npm run author:day -- --week 7 --day 1 --start 2026-12-14`, test only (no `:live` twin; it
+  refuses a live env file). It prints `Target: test`, then the Claude account and plan (`claude auth status`), and
+  refuses unless the sign-in is `claude.ai`. Then:
+  1. the lesson writer session (Opus 5.5, medium) proposes ideas, runs its one command (`scripts/author-find.mts`, the
+     app's own search, moved into `core/content/find.ts` unchanged), looks at the pictures and writes four lessons;
+  2. a fresh fact-check session reads each lesson against its article, records and pictures; a named claim goes back
+     once (by `--resume`), then the lesson is dropped and another idea tried, up to three lessons a tile;
+  3. the import's code checks, the item store and flag (on the API, as now), and the lessons saved as `session/…`;
+  4. the day writer session (Sonnet 5.5, medium) writes the four chains and both children's cards;
+  5. a fresh fact-check session reads each chain against its lesson's summaries and article; the build's own checks
+     (`parseIdeas`, `firstLayerProblem`, `checkCards`) run on every file; one rewrite each;
+  6. the import goes through `buildWeek()`'s own two writers (`week-job.ts`, `writers`), then the gate on the API.
+- **How a session starts** (`scripts/author-session.ts`): `claude -p`, `--restricted`, `--strict-mcp-config` (no
+  connector), `--permission-mode acceptEdits` with `--permission-prompts none`, its own folder outside the repository,
+  no key or secret in its environment, `--max-budget-usd 15`. `dontAsk` refused even a write in the session's own
+  folder on this machine (smoke test, 07:23), so `acceptEdits` is the flag to the same effect: writes inside the folder
+  go through, writes outside it are refused by `--restricted`, and any other command is refused with "this session has
+  no approver".
+- **One copy of every rule:** a session's system prompt is a new frame (`core/prompts/session-lessons.md`,
+  `session-day.md`, `session-check.md`) followed by the app's own prompt files, word for word
+  (`core/curation/author-system.ts`). Its data comes from the API's own functions (`lessonTileData()`, `usedData()`,
+  `lessonCheckData()`, `ideasPrompt()`, `cardHead()`, `childPlan()`), which the API's calls now use too, with the same
+  words (a test holds one call's words).
+- **The measures' tools:** `npm run author -- compare` (a built day rewritten by a session, checked and gated in
+  memory), `check-api` (the same chain fact-check on the API's own chains), `pairs` and `planted`.
+- **Tests:** 582 (18 new), typecheck clean, `npm run build` clean. The push changed no migration, so no migrations run
+  started (the last is 24 Nov's).
+- **Commits:** `d95d4bc`, `41a9af6`, `f32143f`, pushed.
+
+### The table
+
+**1. The run: week 7, day 1 (Monday 14 December) on test, one command, 07:36 to 07:54**
+
+| Stage | Model, effort | Sessions | Minutes | Tokens in (cached) | Out | At API prices |
+|---|---|---|---|---|---|---|
+| Lesson writer | Opus 5.5, medium | 5 (1 + 4 resumes) | 7.2 | 3,379,537 (3,258,421) | 40,938 | $8.92 |
+| Lesson fact-check | Opus 5.5, high | 5 | 2.9 | 379,700 (267,199) | 19,560 | $1.34 |
+| Day writer | Sonnet 5.5, medium | 3 (1 + 2 resumes) | 5.1 | 411,258 (353,179) | 47,268 | $1.87 |
+| Chain fact-check | Opus 5.5, high | 2 | 1.7 | 173,054 (101,808) | 11,526 | $0.82 |
+| **In all** | | **15** | **17.9 wall** | **4,343,549 (92% cached)** | **119,292** | **$12.96** |
+
+- **Billed:** every session reported `apiKeySource: none`, the subscription. **Questions asked: 0.** It ended by
+  itself; nothing waited on a prompt. **Refused:** 2 commands (a `cat` heredoc and a `sed -i`); the writer carried on
+  with its Write tool.
+- **API money for the day:** $0.78 (item flags $0.05, the gate $0.73), against the API's own day on test's week 6 of
+  **$3.66** (four lessons $2.04, the build $1.62). A day's API money falls by about four fifths.
+- **The load at API prices: $12.96**, about 3.5 times the API's own day. $8.92 of it is the lesson writer: each resume
+  re-reads its whole conversation, articles and pictures included, up to a million cached tokens a resume ($1.43 to
+  $2.44 each). For you to judge (go's change two).
+
+**2. The four new lessons**
+
+| Tile | Kept | Ideas searched | Lessons written | Refused, and why |
+|---|---|---|---|---|
+| Look | Cloisonné, and a case of vases showing how it is made, step by step | 1 | 1 | none |
+| Wonder | Dew, and why drops of water form on cool grass | 5 | 3 | nacre and the magnifying lens: each sent back, then dropped, for wording stronger than its article ("a lens is a piece of transparent material that focuses light", where the article says "focuses or disperses" and a compound lens is several pieces) |
+| Listen | A chaconne, one melody sixteen times, in Holst's First Suite in E-flat | 4 | 1 | xylophone, saxophone, pizzicato: no recording that is public domain in the US; the chaconne sent back once ("a tune that comes back", where the article says a repeated harmonic pattern) |
+| Then | Flattery, in Aesop's The Fox and the Crow | 2 | 1 | sent back once: a definition of flattery the article does not give |
+
+Every kept lesson passed every code check; its 6 items were stored and approved, none flagged. Wonder took the third
+and last lesson a tile may submit.
+
+**3. The fact-check, with planted errors** (8 planted in copies of today's final lessons and chains, two of each kind,
+and the library's snowflake lesson; scored by hand)
+
+| Setting | Caught | True claims wrongly named | At API prices |
+|---|---|---|---|
+| Opus 5.5, high | 9 of 9 | 0 | $0.89 |
+| Opus 5.5, medium | 9 of 9 | 0 | $0.85 |
+| **Sonnet 5.5, medium** | **9 of 9** | **0** | **$0.44** |
+| Haiku 5.5, its default | 7 of 9 (missed "twelve times" and the windy night) | 2 (it called the fable picture's fox a hare) | $0.03 |
+
+- **Chosen: Sonnet 5.5 at medium**, the cheapest that catches 8 or more and names 2 or fewer; it is now the default.
+  Re-checking the real run's final 4 lessons and 4 chains, it found all 8 clean, as Opus at high had.
+- Every other claim named was in the snowflake lesson, and each is stronger than its articles ("No two snowflakes are
+  quite alike", where the article says "unlikely"; "All six arms grow at the same moment… so they match", where the
+  arms "grow independently"). All four settings named its "every snowflake has six arms".
+
+**4. The code checks and the gate**
+
+| Day | Writer | Cards | Passed | Held by the card checks | Held by the gate | Not imported (fact-check) |
+|---|---|---|---|---|---|---|
+| Week 7, day 1 (new) | session | 32 | 32 | 0 | 0 | 0 |
+| Week 6, day 7 (13 Dec) | session | 32 written | 16 | 0 | 0 | 16: the Wonder and Then tiles |
+| Week 6, day 7 (13 Dec) | API | 32 | 27 | 5 | 0 | (no fact-check) |
+
+- **The same chain fact-check on the API's own chains for 13 Dec** (`check-api`, Opus at high, nothing sent back)
+  named **6 to 8 claims in every chain, 30 in all**; the session's first drafts had 1 or 2 a chain. Under the import's
+  rule all four of the API's chains would have gone back.
+- Of the session's two tiles not imported: Wonder's chain kept a claim from the API's own lesson, whose two summaries
+  contradict each other (cats "born with" the righting reflex; it "begins to appear at 3–4 weeks"). Then's re-check
+  named a new nitpick ("only by comparing nights").
+- The comparison day was picked at random (07:36, `Math.random`), before either day was read.
+
+**5. The do-not-build lines** (stop 1, as changed at go)
+
+- The API's card picked in 6 or more of the 10 pairs: **yours, check 1.**
+- The chosen fact-checker catches fewer than 8 of the 9: **no** (9 of 9).
+- Fewer than 3 of the 4 tiles kept, or a kept lesson fails a code check: **no** (4 of 4, every check passed).
+- More than 4 more of the session's 32 cards held back than the API's day: **no on the new day** (0); **crossed on the
+  comparison day**, if a tile the fact-check would not import counts as held back (16 against the API's 5). The API's
+  chains, held to the same check, fare worse (30 claims named against the session's first drafts' 6).
+- A question asked, or a wait: **no.**
+- The load is a measure, not a line (go): $12.96 at API prices for the day.
+
+**6. API money this job:** $1.15 (the new day $0.78, the comparison's gate $0.37; the planted set, the re-check and
+`check-api` spent none). Under the $25 line.
+
+### My checks
+
+1. **The day is on test's week page.** Where: `/parent/week/bb757967-ef85-42a0-9bea-d8453ad48fa2` on the dev server,
+   signed in as test's guardian. Do: open it; read it by script. See: "Being built: 1 of 7 days", "The week starting
+   Monday, Dec 14", "Kiddo: 16 passed. Held back: 0 by the card checks, 0 by your rulebook, 0 by the checker" and the
+   same for Bug, no Looks-good button. **Pass**: as written. Picture: `quark-author\pictures\week7-day1-week-page.jpg`.
+2. **Four tiles, each first card with its item.** Same page. See: Look "1. Cloisonné", Wonder "1. Dew", Listen
+   "1. Chaconne" (a player), Then "1. Flattery", for both children; 32 pictures and 8 players on the page, 22 pictures
+   loaded and the rest waiting to be scrolled to. **Pass.**
+3. **The first cards are the session's lessons.** `npm run fixture -- week-check 7`. See: each first card's topic is a
+   `session/…` key, with its credit line. **Pass**, with one credit line that reads wrong (*Found, not built*).
+4. **The blind pairs page.** Read with node (Chrome refused the file). See: 10 pairs, 20 cards, none empty, no writer
+   named on the page; tiles 3, 3, 2, 2; each child 5; layers 3, 3, 1, 3; A is the session's 5 times. **Pass.**
+5. **The day page for your look.** Read with node. See: 4 lessons, 5 pictures and 1 recording, all files present, 8
+   first cards, none empty. **Pass.**
+
+### Found, not built
+
+- The Listen card's credit line reads wrong: "w: Gustav HolstThe President's Own Marine Band, Composed in 1909".
+  `creditProblem()` passes it, and the API's writer uses the same check.
+- A lesson writer's fix round resumes its whole conversation, $1.43 to $2.44 at API prices each; a fresh session given
+  only that lesson's folder would read a small part of it.
+- The chain fact-check holds a chain to its lesson's summaries and article, while `ideas.md` lets a chain use "what is
+  well established": the two rules disagree, and the API's chains carry 6 to 8 such claims each.
+- The library's snowflake lesson (`short/snowflake-six`, `plan/short-lessons.yaml`) still says "Every snowflake has six
+  arms" and "all of them have six", against the Snowflake article.
+- Test's week 6 Wonder lesson on Marey's falling cat has summaries that contradict each other (born with the righting
+  reflex; it appears at 3–4 weeks). Live was not read.
+- `npm run author -- planted` scores by matching words; I scored this job's sets by hand.
+
+### Your look
+
+**About 14 minutes**, over ten: the ten pairs are the brief's own measure and stay; checks 2 and 3 read one page of
+four lessons and eight first cards, not every card. Nothing needs the dev server.
+
+1. Open `C:\Users\BrandonReisen\quark-author\blind-pairs.html` (double-click it). For each of the ten pairs, which
+   card would you rather the boys had? Reply with ten letters, A, B, or = for no difference, in order. Pass □ Fail □ —
+   if fail, what you saw.
+2. Open `C:\Users\BrandonReisen\quark-author\week7-day1.html` (double-click it): four lessons a Claude session chose
+   for test's Monday 14 December. Are these lessons you would have picked for the boys? Pass □ Fail □ — if fail, what
+   you saw.
+3. Open `C:\Users\BrandonReisen\quark-author\week7-day1.html` (double-click it) and read the four lessons and each
+   child's first card. Does any of them state something you know to be wrong? Pass □ Fail □ — if fail, what you saw.
+
+Then your second `/usage` reading, with the first.
+
+At the last stop, type `/wwc:close` to close and hold, or `/wwc:release` to close and release; either, typed clean, is
+your go for the look; name a failure without it.
