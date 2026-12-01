@@ -100,10 +100,16 @@ Two kinds and no third: a planned stop the brief names, and an emergency stop of
   - A week no theme holds is short lessons alone, and a theme file names its own week.
   - No Puzzle cards are built while the trading boat is here.
   - The parents' one approval is the tap.
-- **Where it is:** built and proven on test. Its one migration, `20261123000000_lessons_runs`, is on test, and goes on live at the release's stop. Code now runs a stop's live commands on Brandon's go (decided 30 Nov 2026; docs/08).
+- **Where it is:** **`phase-4-wonder-wall` was released to `main` on 30 Nov 2026 at 22:30 HST (`03c5cdf`, a fast-forward of 25 commits from `eef7b90`).**
+  - Vercel's deploy completed at 22:31, and the migrations run on `main` (46607584932) was green and applied nothing.
+  - Its one migration, `20261123000000_lessons_runs`, is on test, and was put on live by M1 at 22:30.
+  - Code now runs a stop's live commands on Brandon's go (decided 30 Nov 2026; docs/08).
+  - The branch is ahead of `main` only by this release's own records.
 - **Week 6 on live** (30 Nov to 6 Dec):
   - The Saturday 28 Nov pick was missed, so Sunday 29 Nov built nothing and the boys had only the boat on Monday 30 Nov.
-  - After the release, week 6 is written by `lessons:write:live` and built by `week:build:live`, from Monday 30 Nov, for cards from Tuesday 1 Dec once tapped.
+  - After the release, Code wrote week 6's 28 lessons with `lessons:write:live` ($13.56, two runs) and built the week with `week:build:live` ($11.51), from Monday 30 Nov. 220 of 224 cards passed, and two first cards are missing.
+  - Day 3 has two lessons on Harrison's sea clocks (a bug line).
+  - The cards show from Tuesday 1 Dec, once Brandon taps (M4); the tap cannot be taken back, since the week's first day has begun.
   - Then the firings write week 7, and Sunday 6 Dec builds it with nobody's hands.
 - **Money:** the workspace's API limit is $150 a month, and about $145 is planned for December. Raising it to $200 by about 20 Dec is recommended.
 
@@ -249,6 +255,7 @@ Two kinds and no third: a planned stop the brief names, and an emergency stop of
     - Brandon's look passed (22:13, check 1 on a five-minute read; "about ten minutes" was wrong, since a real read of a week is about two hours).
   - **Stopped** on 23 Nov at 21:53 by the workspace's API limit, and resumed on 30 Nov at 20:19 with the limit at $150 a month.
   - **Tests:** 564; typecheck and build clean.
-  - **Spent:** $25.60, all on test. Board row: *on hold* until the release. Decisions in docs/08, "The week builds with nobody's hands", and "Code runs a stop's live commands on Brandon's go".
+  - **Released** to `main` on 30 Nov 2026 at 22:30 HST (`03c5cdf`, a fast-forward of 25 commits from `eef7b90`). M1 put the migration on live at 22:30. Week 6 was written ($13.56) and built ($11.51, 220 of 224 cards passed) on live by Code on Brandon's go.
+  - **Spent:** $25.60 on test and $25.07 on live. Board row: *live*. Decisions in docs/08, "The week builds with nobody's hands", and "Code runs a stop's live commands on Brandon's go".
 
 Success for version one: both boys use it unprompted 4+ days a week, sessions of 15+ minutes of real engagement, recall from three weeks earlier without hints, under 30 minutes a week of parent time.

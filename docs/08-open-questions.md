@@ -668,6 +668,17 @@ Raised at the look of `docs/week-without-hands-slice.md` (report `docs/reports/2
 
 ### Releases
 
+- **Released to `main`, 30 Nov 2026: the week builds with nobody's hands** (*Week 2 builds itself*), with week 5's job and its records.
+  - **What moved:** `main` went from `eef7b90` to `03c5cdf` at 22:30 HST, a fast-forward of 25 commits.
+  - **Who said so:** Brandon typed `/wwc:release` at the job's *Your look* (22:16), and "Go" at the release's stop (about 22:30). By the decision of 22:13, the go took M1 and M2a to M3, all run by Code.
+  - **M1** (22:30): `db:push:live -- --yes` applied `20261123000000_lessons_runs` alone, with "Finished supabase db push."
+  - **The migrations run on `main`:** 46607584932, green. Its live job skipped "Push to the live database", as set.
+  - **Vercel:** "Deployment has completed" at 22:31 (production, `03c5cdf`).
+  - **M2a and M3a** printed every line the report gave.
+  - **M2** wrote week 6's 28 lessons in two runs: the first stopped on "four rounds in a row wrote nothing" at the listen tile, and the second, run once by plan, finished. $13.56 in all.
+  - **M3** built week 6 into review: 220 of 224 cards passed, $11.51.
+  - **What the boys see:** week 6 from the tap (M4, Brandon's), four tiles a day with the trading boat. Then the app writes week 7 by itself.
+  - The row goes to *live*.
 - **Released to `main`, 17 Nov 2026, the second of the day: a day cannot be written twice** (*Week 2 builds itself*), with the 08:05 release's own records (`a78e90e`).
   - **What moved:** `main` went from `2042ac1` to `eef7b90` at 22:45 HST, a fast-forward of 8 commits.
   - **Who said so:** Brandon typed `/wwc:release` at the job's last stop (22:41, after M1, so the close ran first), and "go" at the release's stop. Between them he said: "The bare 500 finding is dropped: no bug line."
@@ -707,6 +718,8 @@ Raised at the look of `docs/week-without-hands-slice.md` (report `docs/reports/2
 ## Bugs
 
 One line each, newest first: date, where, what happened, what was expected, file, size guess. No diagnosis.
+
+- 30 Nov 2026, the lesson writer on live week 6 (phase 3): two lessons written in the same round are on one idea on the same day: day 3's then, "John Harrison's first sea clock, and how keeping time at sea finds a ship's place", and day 3's look, "Harrison's sea clocks, from H1 to H4, and how a clock found a ship's longitude". Expected: no lesson repeats an idea, including one written beside it. `core/curation/lessons.ts`. Size: an hour.
 
 - 30 Nov 2026, a job's *Your look* estimate (tooling): stop 2 of `docs/week-without-hands-slice.md` said "about 10 minutes" for a check that asks whether a week's lessons are ones the parents would pick. That is a week's read, about two hours (Brandon: "a real read of a week is about two hours, so "about ten minutes" was wrong"). Expected: a check is given its real time, or cut. The wwc job skill caps *Your look* at ten minutes. Size: minutes.
 - 30 Nov 2026, `npm run typecheck` beside the dev server (tooling): its `next typegen` sent `/parent` into a reload loop ("The server could not finish this Suspense boundary") until the dev server was restarted. Expected: the typecheck only reads, and the dev server is untouched. `package.json`. Size: minutes.
