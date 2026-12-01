@@ -444,6 +444,42 @@ Brief: `docs/week-5-slice.md` (*Week 2 builds itself*), on `phase-4-wonder-wall`
 - **Stop 2 (23 Nov 2026, about 18:41): no word on the look at test's `/parent/content`.** Brandon ran M1 to M4, which the stop gave only on go.
 - **Decided (23 Nov 2026, 19:08, stop 3): Brandon's `/wwc:close` at the week page's look.** It is his go for the look, so its three checks passed: seven days with five first cards a day apart from the three named empty tiles, *Before you tap* naming every card held back, and every title the idea's name. He named neither choice, so no day was rebuilt (A, the recommended). The tap is his on the page; its time is not in the job's records. Three first cards are missing: both boys' Monday then (the acronym) and the younger's Tuesday listen (the pedal harp).
 
+## The week builds with nobody's hands: decided in the brief and the job (23 and 30 Nov 2026)
+
+Brief: `docs/week-without-hands-slice.md` (*Week 2 builds itself*), on `phase-4-wonder-wall`; report `docs/reports/2026-11-23-week-without-hands.md`. As built: docs/04, *How the app writes its short lessons*, with "The long-term plan", "How a week is mixed" and "How the Sunday build is built". One migration, `20261123000000_lessons_runs`. Proven on `quark-test` through the dev server; on Vercel from the release of 30 Nov 2026.
+
+- **Decided (23 Nov 2026, in the brief): the parents do not pick short lessons, and the app stocks itself.** Brandon: "Why would we need to approve in triplicate? The theme first, then the pantry, then the cards?"; "we need to get this running on it's own, not stock a big pantry". *Replaces* "one stop and one reply carry the theme and the 28" (8 Nov). The candidates files stay as history.
+- **Decided (23 Nov 2026, in the brief): a day is short only by a parent's block.** Brandon: "The only reason a day should be short is if a parent blocks a tile on Sunday before the cards release." *Replaces* "When a slot runs out of lessons, nothing is built" (16 Oct).
+- **Decided (23 Nov 2026, in the brief): no Puzzle cards while the trading boat is here.** *Replaces* 17 Nov's "the week is built as before" (the Sunday build still made the seven Puzzle cards).
+- **Decided (23 Nov 2026, in the brief): rule 5 stands.** The gate checks every card, and a guardian's tap makes the week live.
+- **Decided (23 Nov 2026, 21:10, go at stop 1): the design, with four changes.** Go took:
+  - the lesson writer on six firings a day, writing only for the next unbuilt week;
+  - the Sunday build writing what its day lacks, then building, every hour from 6 am to 9 pm;
+  - Wikipedia as the reference, and a second call checking each summary against it;
+  - no lesson that touches a values point;
+  - the app's lessons kept in `plan_topics` as `app/<key>/<band>`;
+  - the migration;
+  - a week no theme holds called "Week N: short lessons";
+  - four tiles while the boat is here;
+  - this job ahead of the Saturday 28 Nov row, with its row at *building*.
+
+  The four changes, in Brandon's words:
+  1. "Holidays are placed on their days, as decided 28 Oct; the writer is given next week's dates and holidays." *Replaces* stop 1's "holidays are not placed".
+  2. "Never text only. A first card always has a picture or recording; try another idea until one is found." *Replaces* stop 1's text-only last resort.
+  3. "Themes keep working: a theme file names its week, so one written later lands on the week it names, and a week with none is short lessons alone." *Replaces* stop 1's "no theme written by hand until the next slice".
+  4. "No whole Hawaiʻi lesson, but a Hawaiʻi tie-in line inside another lesson is allowed when the reference supports it."
+
+  Vercel's cron limit was confirmed at go: Hobby allows 100 entries, each once a day. 23 are used.
+- **Emergency stop (23 Nov 2026, 21:53): the workspace's monthly API limit.** Every Anthropic call was refused until 1 December UTC, so nothing more could be written on test.
+- **Go (30 Nov 2026, 20:19).** Brandon: "The workspace limit is now $150 a month and December has rolled, $0 spent. Live's key is in the same workspace, as far as Brandon knows." The Saturday 28 Nov pick was missed and Sunday 29 Nov made no week 6, so the boys had only the boat.
+- **Decided (30 Nov 2026, 20:19, at go): week 6, the week already begun, is written and built on live by hand after the release.** Brandon: "Say how week 6 is written and built on live by hand after the release, from which day, with which commands at which stop, and what it costs, so the boys have cards by Tuesday 1 Dec evening." This built `lessons:write[:live]`. Monday 30 Nov is built too and never shown, because the tap takes only a whole week.
+- **Decided in the job (30 Nov 2026): a credit line that would read wrong is refused, and a recording search reads 8 hits.**
+  - Code's check 5 on test's week 6 failed on 4 of 28 credit lines: an upload or edit trail where the maker goes, a description where the maker goes, and 2014 for a print of about 1855. The writer now skips such a candidate (`creditProblem()` in `core/content/credit.ts`). Test's week keeps the four.
+  - Day 7's listen missed twice on test, while a US Fish and Wildlife Service recording sat on Commons below CC BY-SA files.
+- **Stop 2 (30 Nov 2026, 22:13): the look passed.** Brandon: "The look: 1 pass, on a five-minute read, not a full one; a real read of a week is about two hours, so "about ten minutes" was wrong and the report should say so. 2 pass, nothing seen that is wrong. 3 pass." The estimate is a bug line below.
+- **Decided (30 Nov 2026, 22:13): Code runs a stop's live commands on Brandon's go.** It is recorded under *How Quark is built with Claude*, below, with what it replaces.
+- **Decided (30 Nov 2026, 22:16): `/wwc:release` at *Your look*.** It is Brandon's go for the look, and it starts the close and the release.
+
 ## How the tutor sounds: raised reviewing the first cards (15 Oct 2026)
 
 Brandon's review of the 14 Oct day 1 cards: a lot of words, one picture, and lines no human tutor would write. The worst was "Wren, you love art" on the listen card: it tells a child what he is instead of letting him see it for himself. Not a rule against definitional statements, which would bite later (calling a child a helper can be the right thing at the right moment). The question is the tutor's voice. Proposed as step 4d, after 2b, since a card that starts from a picture needs the picture.
@@ -619,6 +655,17 @@ Decided (Brandon, 22 Oct 2026, 08:17, in the chat), `docs/next-16-4-2-slice.md`,
     - `main` was then merged into `phase-4-wonder-wall`, so the branch's next `/wwc:release` still fast-forwards.
   - **What it leaves:** the branch's next release still carries v4 to the Sunday build.
 
+### Code runs a stop's live commands on Brandon's go
+
+Raised at the look of `docs/week-without-hands-slice.md` (report `docs/reports/2026-11-23-week-without-hands.md`).
+
+- **Decided (30 Nov 2026, 22:13): Brandon's go at a planned stop is enough for Code to run the stop's live commands.** Brandon: "my approval to proceed should be sufficient for code to go. if they hit a barrier they can't get through an e-stop is always around". *Replaces* 18 Oct's "live-database commands and money are run by Brandon's hand" (*Working with Claude, slice 4*: "three things are run by Brandon's hand"; the third, sending to a real person, has no command yet).
+  - A planned stop still comes before any live command. The report says what will run, what it touches and what it must print.
+  - On Brandon's go, Code runs the commands itself, checks each one against the report, and stops as an emergency on anything different.
+  - If a command is refused, Code does not try it another way: it stops and names it.
+  - The tap on Looks good is never Code's.
+  - Kept: the live project is never used to prove a rule, and a new migration waits for Brandon's yes at a stop.
+
 ### Releases
 
 - **Released to `main`, 17 Nov 2026, the second of the day: a day cannot be written twice** (*Week 2 builds itself*), with the 08:05 release's own records (`a78e90e`).
@@ -660,6 +707,10 @@ Decided (Brandon, 22 Oct 2026, 08:17, in the chat), `docs/next-16-4-2-slice.md`,
 ## Bugs
 
 One line each, newest first: date, where, what happened, what was expected, file, size guess. No diagnosis.
+
+- 30 Nov 2026, a job's *Your look* estimate (tooling): stop 2 of `docs/week-without-hands-slice.md` said "about 10 minutes" for a check that asks whether a week's lessons are ones the parents would pick. That is a week's read, about two hours (Brandon: "a real read of a week is about two hours, so "about ten minutes" was wrong"). Expected: a check is given its real time, or cut. The wwc job skill caps *Your look* at ten minutes. Size: minutes.
+- 30 Nov 2026, `npm run typecheck` beside the dev server (tooling): its `next typegen` sent `/parent` into a reload loop ("The server could not finish this Suspense boundary") until the dev server was restarted. Expected: the typecheck only reads, and the dev server is untouched. `package.json`. Size: minutes.
+- 23 Nov 2026, `npm run fixture -- places` (tooling): run as a read, it set test's two children's ladder places to slice 1's, and `boat:tables` then put them back. Expected: a command named as a look only reads. `scripts/fixture.mts`. Size: minutes.
 
 - 17 Nov 2026, `db:push:live` (tooling): the Supabase CLI, fetched new by `npx` as 3.2.0 because the project does not pin it, refused to apply live's six migrations with no `--yes` ("This run can't ask because it is running in agent mode. Nothing was changed."), and `npm run db:push:live -- --yes` applied them; the script's comment still says it asks first. *Replaces* the 23 Oct line, whose CLI took the default yes. Expected: the script passes `--yes` and says so. `scripts/db-push.mts`. Size: minutes.
 - 17 Nov 2026, the Supabase CLI (tooling): it is not in the project's dependencies, so each `db:push` runs whatever `npx` fetches (3.2.0 on 17 Nov), which warns that `--db-url`, the script's only route, "is deprecated and will be removed in v4"; expected: the CLI pinned in `package.json`, and the script on `--remote` before v4. `scripts/db-push.mts`, `package.json`. Size: an hour.
