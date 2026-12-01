@@ -34,9 +34,11 @@ export const SETTINGS: Record<string, Setting> = {
 };
 
 // Stop 1's design, with go's change (Brandon, 1 Dec 2026): the lesson writer on Opus at medium, the day writer on
-// Sonnet at medium, the fact-checker on whichever of SETTINGS the planted set chooses (Opus at high until then).
+// Sonnet at medium, the fact-checker on whichever of SETTINGS the planted set chooses: Sonnet at medium, chosen on 1 Dec
+// 2026 (9 of 9 planted and real errors caught, no true claim named, half the price of Opus; Haiku caught 7 and named the
+// fable picture's fox a hare). Opus at high checked the proof's first run, and Sonnet found its final texts clean too.
 export const WRITERS = { lessons: SETTINGS["opus-medium"], day: SETTINGS["sonnet-medium"] };
-export const DEFAULT_CHECKER = SETTINGS["opus-high"];
+export const DEFAULT_CHECKER = SETTINGS["sonnet-medium"];
 
 // --- What a lesson session hands back ---
 

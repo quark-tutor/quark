@@ -175,3 +175,10 @@ describe("a session runs on the subscription, with no key and no database", () =
     for (const k of ["author", "author:day"]) expect(pkg.scripts[k]).not.toContain(".env.live.local");
   });
 });
+
+describe("the fact-checker the planted set chose", () => {
+  it("is Sonnet 5.5 at medium (1 Dec 2026)", async () => {
+    const { DEFAULT_CHECKER } = await import("./author");
+    expect(DEFAULT_CHECKER).toEqual({ name: "sonnet-medium", model: "claude-sonnet-5-5", effort: "medium" });
+  });
+});

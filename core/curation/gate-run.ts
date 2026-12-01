@@ -130,3 +130,14 @@ export async function gateTheme(db: SupabaseClient, familyId: string, themeId: s
 
 // Exit code for a gate run: an error when anything was left pending.
 export const gateFailed = (report: GateReport) => report.pending > 0 || report.rulebookChanged;
+
+// Check cards that are not in the database (a Claude session's comparison day, docs/author-proof-slice.md) against the
+// family's rulebook and floor, keeping each verdict in memory: the same runGate(), and nothing written.
+export async function gateInMemory(setup: GateSetup, cards: GateCard[], complete: GateComplete): Promise<{ report: GateReport; verdicts: Map<string, { policy: string; notes: PolicyNotes | null }> }> {
+  const verdicts = new Map<string, { policy: string; notes: PolicyNotes | null }>();
+  const report = await runGate(
+    { cards, children: setup.children, rulebook: setup.rulebook, missing: setup.missing ?? undefined, floor: setup.floor, system: setup.system, model: setup.model, pendingOnly: true },
+    { complete, saveVerdict: async (id, policy, notes) => void verdicts.set(id, { policy, notes }), currentHash: async () => setup.rulebook?.hash ?? null },
+  );
+  return { report, verdicts };
+}

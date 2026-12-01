@@ -41,8 +41,8 @@ import {
   type Setting,
 } from "../core/curation/author.ts";
 import { cardHead, type CardBody } from "../core/curation/cards.ts";
-import { gateSetup } from "../core/curation/gate-run.ts";
-import { runGate, type GateCard, type PolicyNotes } from "../core/curation/gate.ts";
+import { gateInMemory, gateSetup } from "../core/curation/gate-run.ts";
+import type { GateCard, PolicyNotes } from "../core/curation/gate.ts";
 import { ideasPrompt, topicForDay } from "../core/curation/ideas.ts";
 import { nextNeeds, type Draft, type LessonIdea, type Need } from "../core/curation/lessons.ts";
 import { lessonCheckData, lessonTileData, makeRoundDeps, usedData, type Found } from "../core/curation/lessons-job.ts";
@@ -590,11 +590,9 @@ async function compareCommand() {
         cards.push({ id, childId, label: `${date} ${slot}, layer ${i + 1}`, policy: problems.length ? "blocked" : "pending", notes: problems.length ? { validation: problems } : null, body, subjects: topic.valuesPoints, perspective: topic.perspective });
       });
     }
-    const verdicts: Record<string, { policy: string; notes: PolicyNotes | null }> = {};
-    const report = await runGate(
-      { cards, children: setup.children, rulebook: setup.rulebook, missing: setup.missing ?? undefined, floor: setup.floor, system: setup.system, model: setup.model, pendingOnly: true },
-      { complete: meteredComplete(gateMeter), saveVerdict: async (id, policy, notes) => void (verdicts[id] = { policy, notes }), currentHash: async () => setup.rulebook?.hash ?? null },
-    );
+    const gated = await gateInMemory(setup, cards, meteredComplete(gateMeter));
+    const report = gated.report;
+    const verdicts = Object.fromEntries(gated.verdicts);
     r.api.gate = runRow("gate", gateMeter.usage(), { ok: true, startedAt: new Date() }).cost ?? 0;
     const api = (await db.from("cards").select("id, child_id, slot, layer, policy, policy_notes, body").eq("theme_id", p.existing.id).eq("day", date)).data as { id: string; child_id: string; slot: DaySlot; layer: number; policy: string; policy_notes: PolicyNotes | null; body: CardBody }[];
     const apiCount = { cards: api.length, passed: api.filter((c) => c.policy === "passed").length, byChecks: api.filter((c) => c.policy === "blocked" && c.policy_notes?.validation?.length && !c.policy_notes.gate).length, byGate: api.filter((c) => c.policy === "blocked" && c.policy_notes?.gate).length };
