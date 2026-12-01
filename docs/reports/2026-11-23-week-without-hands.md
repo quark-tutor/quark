@@ -338,3 +338,199 @@ Code cannot see which workspace live's key belongs to.
 
 **Reply go** once the limit is raised. I will finish test's week, take my checks with pictures, and stop at stop 2.
 Size: 0.8 hours since go, on a job sized at 8.
+
+## Go (30 Nov, 20:19)
+
+Brandon: "go. Today is Monday 30 November 2026, about 8:20 pm. The workspace limit is now $150 a month and December has
+rolled, $0 spent. Live's key is in the same workspace, as far as Brandon knows. Since the stop: the Saturday 28 Nov pick
+was missed, Sunday 29 Nov made no week 6, and the boys have only the boat this week. One addition for stop 2's report:
+the week already begun (week 6, 30 Nov to 6 Dec) is not the one the writer aims at now. Say how week 6 is written and
+built on live by hand after the release, from which day, with which commands at which stop, and what it costs, so the
+boys have cards by Tuesday 1 Dec evening."
+
+## Stop 2: your look, on test (21:00)
+
+### Couldn't check
+
+- **The writer and the Sunday route on Vercel.** Both are proven through the dev server only; their first firings on
+  Vercel come after the release (stop 3). Nothing else: every check with a known answer is below.
+
+### What was done since go
+
+- **A week already begun is written by hand** (Brandon's addition at go; `1c3b95e`). The lesson firings write for the
+  week the next Sunday build makes: the family's highest week plus one, from the Monday after today. On live, from
+  today, that is "week 6 from Monday 7 December", so the week begun gets nothing from them. `npm run lessons:write`,
+  with its twin `lessons:write:live`, runs the firings' own rounds from this checkout with no 300-second limit:
+  - `--week 6 --plan` prints the week's first day, its tiles and its open day-slots, and spends nothing;
+  - without `--plan` it writes a lesson a tile a round, under the firings' lock (a firing that holds it is waited for),
+    each round recorded as theirs are, "by hand";
+  - it stops when the week has no open day-slot, after four rounds in a row that write nothing, or past $25.
+- **A recording search reads 8 hits, not 4.** On test, two rounds missed day 7's listen: 8 of its 12 ideas found
+  "no recording that is public domain in the US", while the US Fish and Wildlife Service's `Wolf_howls.ogg` sat on
+  Commons below CC BY-SA files. With 8 hits the next round wrote it.
+- **`/parent` dates a week by its latest round,** so a week written first as the week after and then by hand as the
+  week begun reads from its own Monday; a run by hand is named "a run by hand". One test.
+- **A credit line that would read wrong is refused** (`6a353cd`), from my credit check below: an upload or edit trail
+  where the maker or date goes, a description where the maker goes, and a full date from 1990 on for a picture whose
+  title names a year before 1900. The check moved beside `credit()` in `core/content/credit.ts` so it can be tested,
+  on test's own 28 lines.
+- **The models page** names a writing run "Short lessons written for week 6" (`9635305`); it read "Week 6" alone.
+- **The fixture:** `fixture -- tries [n]` prints why each tried idea was not used; `fixture -- week-check <week>` prints a
+  week's days, tiles, each first card's item and credit line, and any credit line that reads wrong.
+- **Tests:** 564 pass (45 files); the typecheck and `npm run build` are clean.
+- **On test:**
+  - `lessons:write -- --week 6` wrote test's 7 open day-slots in two runs ($2.80, then $0.39), the day 7 listen at its
+    third round;
+  - day 7's Then lesson (Gauss) was taken out again, so a Sunday firing had to write one first;
+  - the Sunday route built test's week 6 (from Monday 7 December, as the firings aim on test today) in seven firings,
+    20:34 to 20:51, $11.34. The seventh wrote day 7's Then lesson (Galileo's moons, $0.36) and built the day in the
+    same firing, 230 seconds in all. Two more firings found all seven days built and spent nothing.
+- **Found and fixed on the way:** `next typegen` (inside `npm run typecheck`) run beside the dev server sent `/parent`
+  into a reload loop ("The server could not finish this Suspense boundary"). A restart cleared it; while a dev server
+  runs, the typecheck is `tsc` alone. A bug line at the close.
+
+### My checks
+
+Each was read from test's database by `fixture -- week-check 6` and seen on the dev server in Chrome. No picture is
+committed: the repository is public, and this project's reports keep none.
+
+1. **No refusal.** Read: the seven firings' replies and `/parent`'s Sunday line. Expected: seven days built, no refusal.
+   Seen: "Sunday's build: week 6, 7 of 7 days, ready at 8:51 pm, $11.34; it wrote 1 short lesson first." **Passed.**
+2. **Seven days.** Read: the week's cards. Expected: 7 days, 16 cards a child a day. Seen: 7 December to 13 December,
+   112 cards a child, 16 each day; the week page says "Ready for you to read" with the Looks-good tap. **Passed.**
+3. **Four tiles a day and no Puzzle card.** Expected: look, wonder, listen and then, and 0 Puzzle cards. Seen: those four
+   tiles, 0 Puzzle cards. The week page reads "Each day has 4 tiles. There are no Puzzle cards this week: the trading
+   boat takes Puzzle's place on the wall." **Passed.**
+4. **Every first card with its picture or recording.** Expected: 56 first cards (28 day-tiles, two children), each with
+   an item, a recording on every listen tile. Seen: all 56; 7 recordings on the 7 listen tiles, 21 pictures. **Passed.**
+   - Held back, as the gate does: 4 of the older test child's first cards (Monday look, the contour map; Friday and
+     Saturday listen, the sousaphone and the cornet; Sunday then, Galileo). The week page names the four empty tiles
+     under *Before you tap*. None of the younger's. 16 cards held back in all (9 and 7), none by the rulebook.
+5. **Every credit line reading right.** Expected: each of the 28 names its maker or source, a date where the record has
+   one, and its license, with nothing that is not the work's. **Failed on 4, fixed for every lesson written from now:**
+   - "Meandering river aerial photography | Hillebrand Steve, U.S. Fish and Wildlife Service, Not given Transferred by Fæ
+     on 2013-03-01";
+   - "Canal d'Entreroches, Dufour Map 1865 | Eidgenössisches Topographisches Bureau … (reworked and uploaded by Хрюша,
+     2012-02-14)., before 1865";
+   - "Camera obscura2 | unknown, possibly Italian. The background shows Brunelleschi's Duomo, Florence., 17th century";
+   - "Erie canal lockport c1855 | Herrmann J. Meyer, 2014-06-15" (2014 is the upload).
+
+   The writer now refuses each (`6a353cd`): `week-check` flags exactly these 4 of the 28 and none of the other 24.
+   Test's week keeps them, as a rewrite would mean building it again; live has none of them. Two more read right but
+   thin: the Marine Band's Stars and Stripes and the wolf howls name no performer or date, as their Commons records give
+   none.
+6. **The money.** Expected: each run under $25, and the models page showing every run. Seen: writing runs $0.17 to
+   $1.26 (the 30 Nov runs, about $0.44 a lesson); build days $1.55 to $1.71; each on the models page.
+   - Test's week 6 in all: lessons $14.26 (`/parent`'s line, both days), build $11.34, so $25.60. Since go: $14.88.
+   - The day that wrote first took 230 seconds, under Vercel's 300 and near the 240 that CLAUDE.md names as the line
+     for the Pro plan. The writing before a build is held to 100 seconds, so it cannot pass about 240.
+7. **`/parent` says what the app did.** Seen: "Short lessons for week 6 (from Mon, Dec 7): all 30 written by the app,
+   the last on Monday at 8:49 pm, $14.26. Nothing is needed from you." Folded under it, each lesson with its day, tile
+   and source, and each try: "a run by hand", "Sunday's build", "the lesson writer". **Passed**, with one note: 30 counts
+   the two lessons the fixture took out on purpose (a compass that repeated live's week 5, and Gauss). On live nothing
+   is taken out, so it reads 28.
+
+### Week 6 on live, by hand, after the release (your addition at go)
+
+**Where live is.** Week 5, the Moon, ended Sunday 29 November. Nothing is built for week 6 (Monday 30 November to Sunday
+6 December): no theme was picked, and the Sunday build on Vercel runs `main`, which refuses a week no theme holds.
+Every one of live's 144 file lessons has been used, so week 6 is 28 lessons the app writes: four tiles a day and no
+Puzzle, while the boat is here.
+
+**Why the writer does not aim at it.** The firings write for the week the next Sunday build makes: the family's highest
+week plus one, starting the Monday after today. On live from now that is "week 6 from Monday 7 December". Left alone,
+the released app writes 28 lessons this week and builds them on Sunday 6 December as week 6 for 7 to 13 December; this
+week stays the boat alone. So the week begun is written and built by hand, and then the firings move on to week 7.
+
+**From which day.** The boys' first cards are **Tuesday 1 December**, day 2, once you tap. Monday 30 November is built
+too and never shown, because the Looks-good tap takes only a week with all seven days (`core/curation/live.ts`). The
+past day costs about $3.20 (four lessons and one day of cards). Changing the tap's rule the day it is needed would be
+the riskier choice.
+
+**The commands, at stop 3,** all your hand, from this checkout (`phase-4-wonder-wall`, which is `main` after the push):
+
+| | When | Command | Time | Cost |
+|---|---|---|---|---|
+| M1 | before the push (the brief's) | `npm run db:push:live -- --yes`: `20261123000000_lessons_runs`, so M2's runs are counted on live's models page | a minute | none |
+| — | Code pushes `main`; Vercel deploys | | a few minutes | none |
+| M2a | after the deploy | `npm run lessons:write:live -- --week 6 --plan` | seconds | none |
+| M2 | then | `npm run lessons:write:live -- --week 6` | about 20 minutes (rounds of four, 1 to 2 minutes each, on test) | about $12 (28 at about $0.44) |
+| M3 | when M2 says "Done" | `npm run week:build:live -- --week 6` | 8 to 15 minutes | about $11.50 (test: $11.34) |
+| M4 | when M3 ends | live's `/parent`, the week page: read it, then the Looks-good tap (rule 5) | your read | none |
+
+- **M2a must print** `Target: LIVE`, then "Week 6, starting 2026-11-30: 4 tiles a day (no Puzzle: the trading boat is
+  here); no theme." and "Open: 28 day-slots". A different date or count: stop there and tell me.
+- **M2 ends** "Done: every day of week 6 has its short lessons." If it stops on "four rounds in a row wrote nothing"
+  (most likely a listen day), run it again: it writes only what is still open.
+- **M3 prints** "starting 2026-11-30" and "No Puzzle cards", then the gate's counts. It refuses before spending if any
+  day still lacks a lesson.
+- **The money:** about $23.50 on live, each run under $25. Monday 30 November is about $3.20 of it.
+- **The time:** 30 to 40 minutes of running after the deploy, then your read. To have cards on Tuesday evening, start
+  M2 by mid-afternoon; earlier leaves room for a second M2.
+- **Tuesday's "Read it to me"** waits 4 to 5 seconds on a card's first tap, as before 9 November: the 3 am firing ran
+  before the cards existed. Wednesday's lines are made at 3 am.
+
+**A lesson firing during M2.** After the release, Vercel's lesson firings run at about 1, 5 and 9, am and pm. One that
+runs before M3 writes for "week 6 from 7 December": the same open day-slots, so its lessons are week 6's too, and M2
+writes fewer. The two never write at once: M2 waits for the firing's lock. `/parent`'s line dates the week by its
+latest round, so after M2 it reads "from Mon, Nov 30".
+
+**After M3,** live's highest week is 6, so the firings write week 7 (from 7 December) through the week, and Sunday 6
+December's firings build it, with nobody's hands. What to look for on `/parent` then is stop 3's.
+
+### December's money against the $150 limit
+
+| | About |
+|---|---|
+| Live week 6, by hand (M2, M3) | $23.50 |
+| Live weeks 7 to 10, built on Sundays 6, 13, 20 and 27 December | $94 |
+| Week 11's lessons, written from Monday 28 December | $12 |
+| Test, this job since go | $15 |
+| **December** | **about $145** |
+
+That leaves about $5 of room. A rebuild, a slow week of writing or another proof on test would pass the limit. When
+it is reached, the writing and the Sunday build fail, and `/parent` names the failure; the judge falls back to the word
+rule. **Recommended: raise it to $200 a month,** by about 20 December; nothing in this job waits on it.
+
+### Found, not built
+
+- **The listen tile meets most of the writer's misses.** Its ideas are proposed before anything is searched. All 12
+  tries for test's day 7 listen were refused, 8 for "no recording that is public domain in the US". The right file was
+  on Commons all along. Searching the US public-domain collections first and proposing from what is found would cut
+  the misses: the National Park Service, NOAA, NASA, Fish and Wildlife and the service bands. About an hour.
+- **Variety.** 21 of test's 28 lessons were written on 23 November, before the ideas call saw the rest of the week: six
+  are on light (prism, rainbow, cyanotype, Fresnel lens, camera obscura, soap bubbles). The 7 written today, with it,
+  kept off light and maps, but two are brass-band pieces beside the week's piccolo. It reads subjects, not kinds of
+  recording.
+- **The models page's week estimate** ("about $11") leaves out the writing, about $12 a week now.
+- **A week begun is built with its past days,** because the tap takes only a whole week: about $3.20 for live's Monday
+  30 November.
+- From stop 1: the checker on idea chains, for the 23 October loose-fact bug line (about $1.50 a week).
+- `fixture -- places` writes where its name reads as a look; and `next typegen` beside a dev server (above). Bug lines
+  at the close.
+
+### Your look
+
+About 10 minutes, on test's dev server (running now). Test's week 6 is a week nobody picked: 28 lessons the app wrote,
+built through the Sunday route, Monday 7 to Sunday 13 December. Four of its credit lines read wrong; they are my
+check 5's, fixed for every lesson from now, and not part of these.
+
+1. Open http://localhost:3000/parent/week/73e8ffc4-b717-4378-ab16-f76420662ad9 and read the first cards, day by day.
+   Six are on light, written before the variety fix, and three of the seven listen lessons are brass bands.
+   **Are these lessons ones you would have picked?**
+   Pass □ Fail □ — if fail, what you saw
+2. Open http://localhost:3000/parent/week/73e8ffc4-b717-4378-ab16-f76420662ad9 and read any cards whose subject you
+   know. **Does any card state something you know to be wrong?**
+   Pass □ Fail □ — if fail, what you saw
+3. Open http://localhost:3000/parent and read the *Weeks* lines, with the folded list under them. (Its "all 30" counts
+   the two lessons I took out on purpose; on live it reads 28.) **Does `/parent` tell you plainly what the app did this
+   week?**
+   Pass □ Fail □ — if fail, what you saw
+
+After the look, stop 3 is `/wwc:release`'s: M1 before the push, then the push to `main`, then M2 to M4 for live's week
+6 (the table above).
+
+Size: about 1.6 hours (0.8 before the stop, 0.8 since go), on a job sized at 8.
+
+At the last stop, type `/wwc:close` to close and hold, or `/wwc:release` to close and release; either, typed clean, is
+your go for the look; name a failure without it.
