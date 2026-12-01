@@ -372,3 +372,111 @@ night's job and release included."
 **The `/usage` readings:** the first was not taken. The second, 7% of the week on all models and 8% on the top model,
 covers everything since Sunday night, last night's job and release included, so it does not separate this job or the
 run. The run's own load stays table 1: $12.96 at API prices for the day.
+
+## Fix round 1: back to Your look (09:22 to 09:36)
+
+Brandon: "Not closed. Check 1 fails: the API's card was picked in 6 of 10. The session was not given what the API has. A
+fix round, back to Your look. One: write the day's four layers on Opus 5.5 and the cards on Sonnet 5.5, each at the
+effort the API's own calls run at; find each model's default and say it in the report. Two: the layers and the cards
+are written by separate sessions, the layers one tile at a time, as the API's calls are. Three: a chain is held to
+ideas.md's own rule, "what the topic summaries say or what is well established". Its fact-checker names an invented or
+wrong fact, date, number, name or cause, and a claim that contradicts the texts, and nothing else; lesson-check.md stays
+as it is for lessons. session-day.md says the same. Then rewrite the comparison day and draw ten new blind pairs. Four,
+from Brandon, 1 Dec 2026: "the # of cards, and the agent model and effort level are controlled by me directly when I use
+the session to create the cards. this includes all models used". The command takes how many days to write, and the
+model and effort of every role, with defaults in one settings file; it prints every role's model and effort before any
+session starts."
+
+### Each model's default, at the effort the API's own calls run at
+
+- The API's idea and card calls (`core/model.ts`) send no `thinking` and no `effort`, so each runs at its model's own
+  default (the Messages API reference in Claude Code's `claude-api` skill, cached 3 Nov 2026, *Thinking & Effort*):
+  - **Opus 5.5:** omitting `thinking` runs adaptive thinking, which cannot be turned off; the default effort is
+    **medium**.
+  - **Sonnet 5.5:** omitting `thinking` runs adaptive thinking; the default effort is **high**.
+- On test, ideas run on Opus 5.5 and cards on Sonnet 5.5 (`week:build --plan`). So **the layers session runs on Opus 5.5
+  at medium, and the cards sessions on Sonnet 5.5 at high**. The first day's cards were written on Sonnet at medium, one
+  level below the API's own.
+
+### What changed
+
+1. **The layers and the cards are separate sessions**, as the API's calls are.
+   - A layers session for each tile is given `ideasPrompt()`'s own words, and the four run side by side.
+   - Then a cards session for each child and tile is given `cardPrompt()`'s own words, with that tile's finished chain,
+     four at a time.
+   - The frames are `session-day.md` v2 (one tile's layers) and `session-cards.md` v1, followed by `ideas.md`, and by
+     `manner.md` and `card.md`, word for word.
+2. **A chain is held to `ideas.md`'s own rule.** `session-check.md` v2 names, in a chain, only an invented or wrong fact,
+   date, number, name or cause, or a claim that contradicts the texts. A true, well-established fact the summaries do
+   not give is not named. Lessons stay held to `lesson-check.md` as it is. `session-day.md` says the same.
+3. **Every model and effort, and the days, are Brandon's to set.**
+   - `author-settings.json` at the root holds every role's default: lessons, lesson-check, layers, chain-check, cards,
+     flag and gate.
+   - A run takes `--days N` (crossing into the next week after day 7) and `--<role> model[:effort]`.
+   - It prints the days, the lessons and cards it will write, and every role's model and effort before any session
+     starts.
+   - The flag and the gate run on their roles' model and effort through a new `effort` option in `core/model.ts`. No
+     existing call changes.
+   - The run as printed (`--plan`, 09:27): "This run writes 3 days: week 7 day 6 (2026-12-19), week 7 day 7 (2026-12-20),
+     week 8 day 1 (2026-12-21). Each day: 4 tiles (look, wonder, listen, then), so 12 lessons and 96 cards for 2
+     children", then the seven roles, `cards claude-sonnet-5-5, effort max (changed for this run)`.
+4. **Tests:** 586, typecheck and build clean. Commit `c62def8`.
+
+### The comparison day, rewritten (week 6, day 7, 09:28 to 09:31)
+
+| Stage | Model, effort | Sessions | Out | At API prices |
+|---|---|---|---|---|
+| Layers, one a tile | Opus 5.5, medium | 4, side by side | 10,102 | $0.49 |
+| Chain fact-check | Sonnet 5.5, medium | 1 | 2,044 | $0.07 |
+| Cards, one a child and tile | Sonnet 5.5, high | 8, four at a time | 57,025 | $0.94 |
+| **In all** | | **13, 3.4 minutes** | | **$1.49** |
+
+- **Every layer was found clean on its first check, and no card file was sent back.**
+- **Cards:** the session's 32 cards were all imported, and the gate (in memory, Opus 5.5 at medium, $0.77) passed all
+  32; the API's own day had 27 pass and 5 held back by the card checks.
+- The first comparison run took $2.10 at API prices (5 sessions); separate small sessions read far less than one long
+  one.
+- Every session reported the subscription; no question was asked.
+
+### Under the new chain rule
+
+- **The API's own layers for 13 December** (`check-api`, Sonnet 5.5 at medium): all four clean. Under the first rule
+  they had 30 claims named.
+- **The planted set again** (Sonnet 5.5 at medium): **9 of 9 caught**. Each chain was named for its planted claim alone,
+  each lesson for its planted claim, and the snowflake lesson for "every snowflake has six arms" with two claims stronger
+  than its articles. No true claim was named. $0.42.
+
+### The do-not-build lines, now
+
+- The API's card picked in 6 or more of 10 pairs: **yours, check 1, on the new pairs.**
+- The chosen fact-checker catches fewer than 8 of 9: **no** (9 of 9, under both chain rules).
+- Fewer than 3 of 4 tiles kept, or a kept lesson fails a code check: **no.**
+- More than 4 more of the session's 32 cards held back than the API's day: **no** (0 against the API's 5).
+- A question asked, or a wait: **no.**
+
+### My checks (this round)
+
+1. **Every role printed before any session starts.** `author:day -- --week 7 --day 6 --days 3 --cards sonnet:max
+   --plan`. See: the three days, "12 lessons and 96 cards", the seven roles, the change marked, "no session started".
+   **Pass.**
+2. **The rewritten day runs as the API's calls do.** Read from the run's record. See: 4 layers sessions, Opus 5.5 at
+   medium; 8 cards sessions, Sonnet 5.5 at high, one per child and tile; every `apiKeySource: none`; 0 questions.
+   **Pass.**
+3. **The new chain rule.** The planted set and `check-api`, read by hand. See: 9 of 9 caught, none true named; the
+   API's four layers clean. **Pass.**
+4. **The new pairs page.** Read with node (Chrome refuses a local file). See: 10 pairs, 20 cards, none empty, no writer
+   named; tiles 3, 3, 2, 2; each child 5; layers 3, 3, 2, 2; A is the session's card 4 times; every pair from an
+   imported tile. **Pass.**
+
+### Your look (again)
+
+**About 9 minutes.** Checks 2 and 3 of the first look stand: the lessons were not changed.
+
+1. Open `C:\Users\BrandonReisen\quark-author\blind-pairs-2601.html` (double-click it): ten new pairs from the rewritten
+   13 December. For each, which card would you rather the boys had? Reply with ten letters, A, B, or = for no
+   difference, in order. Pass □ Fail □ — if fail, what you saw.
+2. Open `C:\Users\BrandonReisen\quark-author\blind-pairs-2601.html` (double-click it) and read its twenty cards. Does any
+   card state something you know to be wrong? Pass □ Fail □ — if fail, what you saw.
+
+At the last stop, type `/wwc:close` to close and hold; typed clean, it is your go for the look; name a failure without
+it.
