@@ -81,7 +81,7 @@ Two kinds and no third: a planned stop the brief names, and an emergency stop of
 - The test project is where a rule is proven. The live project is never used to prove one: do not run `db:push:live`, `supabase` or any script that reads `.env.live.local` to test a permission, not even with `--dry-run`. Nothing is ever copied from live to test; test holds `scripts/family.example.json`-style invented children and a plus-address guardian (`scripts/family.test.json`, gitignored).
 - Claude Code runs as one writer per working tree: the chat never edits files in this folder while a session is open in it; a second parallel job uses `claude --worktree`.
 - Every job's last message is the full report, unchanged, for the records and the next session, then the read-back from the `readback` reader (`/readback <brief>`, Sonnet): four lines, under 25 words each. Brandon answers the read-back. The reader never says Brandon approved or decided something the report does not quote him on. See docs/08, "How Quark is built with Claude".
-- A bug seen is one line under Bugs in `docs/08-open-questions.md`, not a brief. When a handful have gathered, one sweep job fixes a batch.
+- A bug Code sees during a job is a line under *Found, not built* in the job's report, and nowhere else (1 Dec 2026; the plugin's page, *One voice*). The list under Bugs in `docs/08-open-questions.md` takes a line only from `/wwc:bugs`, typed by Brandon, or from the chat on his word.
 
 ## Build order
 
