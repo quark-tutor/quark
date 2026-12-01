@@ -4,30 +4,25 @@
 // each firing counts only its own spend. Relative imports with extensions, as week-job.ts has.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { credit, creditProblem, type Credit } from "../content/credit.ts";
+import { download, findCandidates, SOURCE_NAMES, type Found } from "../content/find.ts";
 import { flagItem } from "../content/flag.ts";
-import { isOpenLicense } from "../content/rule.ts";
-import { retryOnce, searchAic, searchCommons, searchMet, usPublicDomainRecording, wikipediaArticles, type Reference } from "../content/search.ts";
-import { sourceRef, storagePath, type SourceRef } from "../content/sources.ts";
-import { fetchFromSource, syncItem, type SyncDeps } from "../content/sync.ts";
-import { USER_AGENT, type FetchedItem } from "../content/types.ts";
-import type { complete, ImageType } from "../model.ts";
+import { wikipediaArticles, type Reference } from "../content/search.ts";
+import { storagePath } from "../content/sources.ts";
+import { syncItem, type SyncDeps } from "../content/sync.ts";
+import type { complete } from "../model.ts";
 import { readPrompt } from "../prompts.ts";
 import { runRow, type Meter } from "../runs.ts";
 import type { DaySlot } from "../../lib/lenses.ts";
 import { GRADE_BANDS, SUBJECTS, type PlanSource } from "../../lib/plan.ts";
 import { CRON_ACTION, type CronRow, type CronTarget, type ThemeRow } from "./cron.ts";
-import { LESSONS_ACTION, type Candidate, type Check, type Draft, type FiringDeps, type LessonIdea, type Need, type RoundDeps, type WriterContext } from "./lessons.ts";
+import { LESSONS_ACTION, type Check, type Draft, type FiringDeps, type LessonIdea, type Need, type RoundDeps, type WriterContext } from "./lessons.ts";
 import { prepareWeek } from "./week-job.ts";
 
 const BUCKET = "content";
-const MODEL_MAX_BYTES = 5 * 1024 * 1024;
-const MODEL_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
-const SOURCE_NAMES: Record<string, string> = { met: "The Metropolitan Museum of Art", aic: "The Art Institute of Chicago", commons: "Wikimedia Commons" };
-export const CANDIDATES = 4; // the most the writer is shown for one idea
+export { CANDIDATES } from "../content/find.ts";
 
 // What each tile is for, for the writer (lesson-ideas.md says the same at more length).
-const TILE_JOB: Record<DaySlot, string> = {
+export const TILE_JOB: Record<DaySlot, string> = {
   look: "look: a picture to look at closely, and one idea about how it was made or what it shows",
   wonder: "wonder: a why or a how about the natural or the made world, with a picture that shows it",
   listen: "listen: a recording to listen to, and one idea about what to hear in it",
@@ -35,8 +30,8 @@ const TILE_JOB: Record<DaySlot, string> = {
   puzzle: "puzzle: a piece of mathematics with something to work out, with a picture of something real that shows it",
 };
 
-// An open candidate as the writer and the store need it.
-export type Found = Candidate & { ref: SourceRef; item: FetchedItem; record: string; image?: { data: Uint8Array; mediaType: ImageType } };
+// An open candidate as the writer and the store need it (core/content/find.ts, shared with a Claude session's search).
+export type { Found };
 
 type Reply = { data: unknown; error: { message: string } | null };
 function must<R extends Reply>(r: R, what: string): NonNullable<R["data"]> {
@@ -46,22 +41,6 @@ function must<R extends Reply>(r: R, what: string): NonNullable<R["data"]> {
 }
 
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
-
-// The item as the writer reads it: what its source says, and its credit line.
-function recordOf(source: string, item: FetchedItem, lines: string[]): string {
-  const m = item.metadata;
-  return [
-    `Title: ${item.title}`,
-    `Maker: ${item.creator ?? "unknown"}`,
-    `Date: ${m.date ?? "unknown"}`,
-    `Kind: ${item.type}${m.description ? `; ${m.description}` : ""}`,
-    Array.isArray(m.tags) && m.tags.length ? `Tags: ${(m.tags as string[]).slice(0, 12).join(", ")}` : null,
-    `Source: ${SOURCE_NAMES[source] ?? source}; license: ${item.license}`,
-    `Credit as shown: ${lines.join(" · ")}`,
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
 
 // The earlier titles a lesson might repeat: those sharing a word of five letters or more with its title or summaries.
 // The ideas call is given every title; the checker needs only these, which keeps its prompt short.
@@ -146,15 +125,64 @@ const CHECK_SCHEMA = {
   additionalProperties: false,
 };
 
+// The data the ideas call is given for one tile's next open day: the tile, the date, the holiday, the subjects lately on
+// the tile, the ideas already tried, what is written for the same week, and every title the family has had. A Claude
+// session writing lessons is given the same words (docs/author-proof-slice.md).
+export function lessonIdeasData(need: Need, ctx: WriterContext, rejected: string[]): string {
+  return [...lessonTileData(need, ctx, rejected), "", ...usedData(ctx)].join("\n");
+}
+
+// The ideas call's words for the tile, and its list of every title the family has had: a session writing several tiles
+// is given the list once.
+export function usedData(ctx: WriterContext): string[] {
+  return ["Every lesson and topic the family has already had (propose none of these again, under any name):", ...ctx.used.map((t) => `- ${t}`)];
+}
+export function lessonTileData(need: Need, ctx: WriterContext, rejected: string[]): string[] {
+  return [
+    `The tile: ${TILE_JOB[need.slot]}.`,
+    `The date: ${weekday(need.date)}.`,
+    need.holiday ? `A holiday that day: ${need.holiday}. Make the first idea about it, if one can be written that stays clear of every subject the app never writes about.` : "No holiday that day: propose ordinary ideas, each holiday: false.",
+    need.hawaiiDays.length ? `In Hawaiʻi it is also ${need.hawaiiDays.join(" and ")}: not a lesson of its own, only a possible tie-in line if an article states one.` : null,
+    `Subjects lately on this tile, most recent last: ${(ctx.recent[need.slot] ?? []).join(", ") || "none yet"}.`,
+    rejected.length ? `Already tried for this tile today, and not used: ${rejected.join("; ")}.` : null,
+    ctx.upcoming.length
+      ? `Already written for the same week, on every tile (make this lesson different from all of them in its subject and its idea: not a second lesson on light and color, or on how a map shows hills): ${ctx.upcoming.join("; ")}.`
+      : null,
+  ].filter((l): l is string => l !== null);
+}
+
+// The data the checker is given for one lesson, after its pictures: the lesson, the items' records, the article and
+// the earlier titles that share a word with it. A Claude session checking lessons is given the same words.
+export function lessonCheckData(
+  draft: Pick<Draft, "title" | "subject" | "summary_2_3" | "summary_4_5" | "parent_note">,
+  items: Pick<Found, "image" | "record">[],
+  reference: Reference,
+  used: string[],
+): string {
+  const pictures = items.filter((c) => c.image);
+  return [
+    pictures.length ? `The pictures above are items ${items.map((c, i) => (c.image ? i + 1 : null)).filter(Boolean).join(", ")}, in that order.` : "The items are recordings: their records are below.",
+    `The lesson: ${draft.title} (${draft.subject})`,
+    `Summary for the younger child: ${draft.summary_2_3}`,
+    `Summary for the older child: ${draft.summary_4_5}`,
+    `Parent note: ${draft.parent_note || "none"}`,
+    "",
+    ...items.flatMap((c, i) => [`Item ${i + 1}:`, c.record, ""]),
+    `The Wikipedia article${reference.title.includes(`" and "`) ? "s" : ""}, "${reference.title}":`,
+    reference.text,
+    "",
+    "The titles the family has already had that share a word with this lesson (the ideas call saw every title):",
+    ...near(draft, used).map((t) => `- ${t}`),
+  ].join("\n");
+}
+
+// Where a lesson is kept: the app's own writer under app/..., a Claude session's under session/... (plan_topics keys).
+export type LessonPrefix = "app" | "session";
+
 // The deps for one round of writing, for a firing's own model call and tally.
-export function makeRoundDeps(db: SupabaseClient, ai: { complete: typeof complete; meter: Meter }): RoundDeps<Found> {
+export function makeRoundDeps(db: SupabaseClient, ai: { complete: typeof complete; meter: Meter }, opts: { prefix?: LessonPrefix } = {}): RoundDeps<Found> {
   const run = ai.complete;
-  const download = async (url: string) => {
-    const aic: Record<string, string> = new URL(url).hostname.endsWith("artic.edu") ? { "AIC-User-Agent": USER_AGENT } : {};
-    const res = await retryOnce(() => fetch(url, { headers: { "User-Agent": USER_AGENT, ...aic } }));
-    if (!res.ok) throw new Error(`${url} answered ${res.status}`);
-    return { data: new Uint8Array(await res.arrayBuffer()), contentType: res.headers.get("content-type") ?? "" };
-  };
+  const prefix: LessonPrefix = opts.prefix ?? "app";
 
   // content:fetch's store, for one item the writer chose: fetched (already, by the search), its image copied into the
   // private bucket, flagged by the gate's model on this firing's meter, and the approval rule applied.
@@ -194,67 +222,14 @@ export function makeRoundDeps(db: SupabaseClient, ai: { complete: typeof complet
     now: () => new Date(),
 
     async ideas(need, ctx, rejected) {
-      const prompt = [
-        `The tile: ${TILE_JOB[need.slot]}.`,
-        `The date: ${weekday(need.date)}.`,
-        need.holiday ? `A holiday that day: ${need.holiday}. Make the first idea about it, if one can be written that stays clear of every subject the app never writes about.` : "No holiday that day: propose ordinary ideas, each holiday: false.",
-        need.hawaiiDays.length ? `In Hawaiʻi it is also ${need.hawaiiDays.join(" and ")}: not a lesson of its own, only a possible tie-in line if an article states one.` : null,
-        `Subjects lately on this tile, most recent last: ${(ctx.recent[need.slot] ?? []).join(", ") || "none yet"}.`,
-        rejected.length ? `Already tried for this tile today, and not used: ${rejected.join("; ")}.` : null,
-        ctx.upcoming.length
-          ? `Already written for the same week, on every tile (make this lesson different from all of them in its subject and its idea: not a second lesson on light and color, or on how a map shows hills): ${ctx.upcoming.join("; ")}.`
-          : null,
-        "",
-        "Every lesson and topic the family has already had (propose none of these again, under any name):",
-        ...ctx.used.map((t) => `- ${t}`),
-      ].filter((l) => l !== null);
-      const reply = await run<{ ideas: LessonIdea[] }>({ system: readPrompt("lesson-ideas.md"), prompt: prompt.join("\n"), json: IDEAS_SCHEMA, use: "curate", maxTokens: 6000, label: `lesson-ideas-${need.slot}` });
+      const prompt = lessonIdeasData(need, ctx, rejected);
+      const reply = await run<{ ideas: LessonIdea[] }>({ system: readPrompt("lesson-ideas.md"), prompt, json: IDEAS_SCHEMA, use: "curate", maxTokens: 6000, label: `lesson-ideas-${need.slot}` });
       return reply.ideas.slice(0, 3);
     },
 
     reference: (articles) => wikipediaArticles(articles),
 
-    async candidates(idea, slot) {
-      const audio = slot === "listen";
-      const urls: { url: string; templates?: string[] }[] = [];
-      for (const s of idea.searches.slice(0, 3)) {
-        try {
-          // A recording search reads more hits: public-domain recordings often sit below CC BY-SA ones (30 Nov 2026).
-          if (audio || s.source === "commons") urls.push(...(await searchCommons(s.query, audio ? "audio" : "image", audio ? 8 : 4)));
-          else if (s.source === "met") urls.push(...(await searchMet(s.query)).map((url) => ({ url })));
-          else urls.push(...(await searchAic(s.query)).map((url) => ({ url })));
-        } catch {
-          // one source down is one search fewer, never the end of the firing
-        }
-      }
-      const seen = new Set<string>();
-      const found: Found[] = [];
-      for (const { url, templates } of urls) {
-        if (found.length >= CANDIDATES) break;
-        if (seen.has(url)) continue;
-        seen.add(url);
-        if (audio && !usPublicDomainRecording(templates ?? [])) continue; // a recording only when public domain in the US
-        try {
-          const ref = sourceRef(url);
-          const item = await retryOnce(() => fetchFromSource(ref, {}));
-          if (item.type !== (audio ? "audio" : "image")) continue;
-          if (!isOpenLicense(item.license)) continue; // CC0 or public domain, as the approval rule reads it
-          const c = credit({ type: item.type, title: item.title, creator: item.creator, date: item.metadata.date ?? null, source: SOURCE_NAMES[ref.source] ?? null, license: item.license, attribution: item.attribution });
-          if (creditProblem(c)) continue;
-          let image: Found["image"];
-          if (!audio) {
-            const look = await download(item.thumbnail_url ?? item.url).catch(() => null);
-            const type = look?.contentType.split(";")[0].trim().toLowerCase();
-            if (look && type && MODEL_TYPES.has(type) && look.data.byteLength <= MODEL_MAX_BYTES) image = { data: look.data, mediaType: type as ImageType };
-            if (!image) continue; // a picture the writer cannot see is not offered
-          }
-          found.push({ n: found.length + 1, url, type: item.type, title: item.title, license: item.license, ref, item, record: recordOf(ref.source, item, c.lines), image });
-        } catch {
-          // an item that will not fetch is skipped
-        }
-      }
-      return found;
-    },
+    candidates: (idea, slot) => findCandidates(idea, slot),
 
     async write({ need, idea, candidates, reference, problems }) {
       const pictures = candidates.filter((c) => c.image);
@@ -283,21 +258,8 @@ export function makeRoundDeps(db: SupabaseClient, ai: { complete: typeof complet
 
     async check({ draft, items, reference, ctx }) {
       const pictures = items.filter((c) => c.image);
-      const prompt = [
-        pictures.length ? `The pictures above are items ${items.map((c, i) => (c.image ? i + 1 : null)).filter(Boolean).join(", ")}, in that order.` : "The items are recordings: their records are below.",
-        `The lesson: ${draft.title} (${draft.subject})`,
-        `Summary for the younger child: ${draft.summary_2_3}`,
-        `Summary for the older child: ${draft.summary_4_5}`,
-        `Parent note: ${draft.parent_note || "none"}`,
-        "",
-        ...items.flatMap((c, i) => [`Item ${i + 1}:`, c.record, ""]),
-        `The Wikipedia article${reference.title.includes(`" and "`) ? "s" : ""}, "${reference.title}":`,
-        reference.text,
-        "",
-        "The titles the family has already had that share a word with this lesson (the ideas call saw every title):",
-        ...near(draft, ctx.used).map((t) => `- ${t}`),
-      ];
-      return run<Check>({ system: readPrompt("lesson-check.md"), prompt: prompt.join("\n"), images: pictures.map((c) => c.image!), json: CHECK_SCHEMA, use: "gate", maxTokens: 6000, label: "lesson-check" });
+      const prompt = lessonCheckData(draft, items, reference, ctx.used);
+      return run<Check>({ system: readPrompt("lesson-check.md"), prompt, images: pictures.map((c) => c.image!), json: CHECK_SCHEMA, use: "gate", maxTokens: 6000, label: "lesson-check" });
     },
 
     async store(c) {
@@ -305,14 +267,14 @@ export function makeRoundDeps(db: SupabaseClient, ai: { complete: typeof complet
       return result.status === "approved";
     },
 
-    // Two plan_topics rows, one a grade band, keyed app/<key>/<band>: plan:import deletes only the rows of its own
-    // files (short/...), so a lesson the app wrote survives it. Positioned after every lesson there is, so each lands
+    // Two plan_topics rows, one a grade band, keyed app/<key>/<band> (a Claude session's, session/<key>/<band>):
+    // plan:import deletes only the rows of its own files (short/...), so a lesson the app or a session wrote survives it. Positioned after every lesson there is, so each lands
     // on the day it was written for.
     async save({ need, draft, items }) {
       const title = draft.title.trim();
       if (!title || !draft.summary_2_3.trim() || !draft.summary_4_5.trim()) throw new Error("the writer left a title or a summary empty");
       const base = slugOf(title);
-      const keys = must(await db.from("plan_topics").select("key").or(`key.like.app/${base}%,key.like.short/${base}%`), "plan_topics") as { key: string }[];
+      const keys = must(await db.from("plan_topics").select("key").or(`key.like.app/${base}%,key.like.session/${base}%,key.like.short/${base}%`), "plan_topics") as { key: string }[];
       const taken = new Set(keys.map((k) => k.key.split("/")[1]));
       let key = base;
       for (let i = 2; taken.has(key); i++) key = `${base}-${i}`;
@@ -326,7 +288,7 @@ export function makeRoundDeps(db: SupabaseClient, ai: { complete: typeof complet
         license: c.license,
       }));
       const rows = GRADE_BANDS.map((band) => ({
-        key: `app/${key}/${band}`,
+        key: `${prefix}/${key}/${band}`,
         parent_id: null,
         kind: "short",
         position,

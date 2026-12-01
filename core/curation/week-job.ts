@@ -280,7 +280,12 @@ export function settingsWatch(p: Prepared, gate: GateSetup, upTo: number, from =
 
 // --- The database and the model, for buildWeek ---
 
-function weekDeps(p: Prepared, ai: { complete: typeof complete; onTheme?: (themeId: string) => Promise<void> }): WeekDeps {
+// The build's two writers, the model's by default. A Claude session's checked chains and cards come in here instead
+// (docs/author-proof-slice.md), so the save path, the lenses and doors, the card rows, the questions and the
+// database's own refusals are the build's, unchanged.
+export type Writers = Pick<WeekDeps, "writeIdeaChain" | "writeCards">;
+
+function weekDeps(p: Prepared, ai: { complete: typeof complete; onTheme?: (themeId: string) => Promise<void>; writers?: Writers }): WeekDeps {
   const { db, family, plan, start, week, existing, topicById } = p;
   const ideaSystem = readPrompt("ideas.md");
   const cardSystem = kidFacingPrompt("card.md");
@@ -370,8 +375,8 @@ function weekDeps(p: Prepared, ai: { complete: typeof complete; onTheme?: (theme
     async saveQuestion(row) {
       maybe(await db.from("questions").insert(row), "questions");
     },
-    writeIdeaChain: (slot, day, earlier) => writeIdeaChain(plan, slot, day, earlier, { complete: ai.complete, system: ideaSystem }),
-    writeCards: (ctx) => writeCards(ctx, { complete: ai.complete, system: cardSystem }),
+    writeIdeaChain: ai.writers?.writeIdeaChain ?? ((slot, day, earlier) => writeIdeaChain(plan, slot, day, earlier, { complete: ai.complete, system: ideaSystem })),
+    writeCards: ai.writers?.writeCards ?? ((ctx) => writeCards(ctx, { complete: ai.complete, system: cardSystem })),
   };
 }
 
@@ -384,6 +389,7 @@ export type BuildOptions = {
   rebuild?: boolean;
   pendingOnly?: boolean; // gate only the cards still pending (the Sunday build)
   onTheme?: (themeId: string) => Promise<void>; // told the moment a theme is made
+  writers?: Writers; // a Claude session's checked chains and cards, in place of the model's
 };
 
 export type BuildResult = {
@@ -427,7 +433,7 @@ export async function buildDays(p: Prepared, run: BuildRun, opts: BuildOptions):
   const gaps = p.gaps.filter((g) => ("day" in run ? g.day === run.day : g.day <= run.days));
   if (gaps.length) throw new Error(gapsText(p.week, gaps));
   const started = new Date();
-  const deps = weekDeps(p, { complete: opts.complete, onTheme: opts.onTheme });
+  const deps = weekDeps(p, { complete: opts.complete, onTheme: opts.onTheme, writers: opts.writers });
   const built = "day" in run ? 1 : run.days; // days of money spent, for model_runs
   let report: WeekReport;
   try {

@@ -186,13 +186,19 @@ export const CARD_CALLS_PER_CHILD = 5;
 // Lenses and doors are planned over all `days` of the week and the chains take their own, which is why
 // a day built alone gets the lens and door it would have had in a week built whole. The children are
 // written side by side; each one's own cards, lenses and doors are the same whatever the order.
+// One child's lens and way in for every day-slot of the week, keyed "day:slot", planned over all `days`: a day built
+// alone, or written by a Claude session (docs/author-proof-slice.md), gets the lens and door it would have in a week
+// built whole.
+export function childPlan(week: number, child: WeekChild, days: number): { lensOf: Map<string, Lens>; doors: Map<string, string> } {
+  const picks = pickLenses({ sex: child.sex, pilotWeek: week, history: child.history, days });
+  return { lensOf: new Map(picks.map((p) => [`${p.day}:${p.slot}`, p.lens])), doors: planDoors(child.interests, picks.map((p) => `${p.day}:${p.slot}`)) };
+}
+
 async function writeChildCards(opts: WeekOptions, deps: WeekDeps, themeId: string, chains: IdeaChain[], kids: WeekChild[], days: number): Promise<ChildReport[]> {
   const { plan } = opts;
   const concurrency = opts.concurrency ?? CARD_CALLS_PER_CHILD;
   const forChild = async (child: WeekChild): Promise<ChildReport> => {
-    const picks = pickLenses({ sex: child.sex, pilotWeek: plan.week, history: child.history, days });
-    const lensOf = new Map(picks.map((p) => [`${p.day}:${p.slot}`, p.lens]));
-    const doors = planDoors(child.interests, picks.map((p) => `${p.day}:${p.slot}`));
+    const { lensOf, doors } = childPlan(plan.week, child, days);
     const opened = chains.filter((c) => doors.has(`${c.day}:${c.slot}`)).length;
     const report: ChildReport = { nickname: child.nickname, cards: 0, lenses: {}, doors: opened, withoutPicture: 0, reasked: 0, heldBack: [] };
 

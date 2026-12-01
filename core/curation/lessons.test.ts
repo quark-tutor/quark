@@ -228,10 +228,12 @@ describe("a lesson firing", () => {
   });
 });
 
-describe("a lesson the app wrote survives plan:import", () => {
-  it("is keyed app/..., and the import deletes only rows under its own files' prefixes", () => {
+describe("a lesson the app or a Claude session wrote survives plan:import", () => {
+  it("is keyed app/... (a session's session/...), and the import deletes only rows under its own files' prefixes", () => {
     const job = readFileSync(new URL("./lessons-job.ts", import.meta.url), "utf8");
-    expect(job).toMatch(/key: `app\/\$\{key\}\/\$\{band\}`/);
+    expect(job).toMatch(/key: `\$\{prefix\}\/\$\{key\}\/\$\{band\}`/);
+    expect(job).toMatch(/const prefix: LessonPrefix = opts\.prefix \?\? "app";/);
+    expect(job).toMatch(/export type LessonPrefix = "app" \| "session";/);
     const importer = readFileSync(new URL("../../scripts/import-plan.mts", import.meta.url), "utf8");
     expect(importer).toMatch(/prefix: "short\/"/);
     expect(importer).toMatch(/\.like\("key", `\$\{unit\.prefix\}%`\)/);

@@ -88,9 +88,28 @@ export function planDoors(interests: string[], daySlots: string[]): Map<string, 
 // The data for one call. The instructions are in core/prompts/card.md. Nothing about the child
 // beyond nickname, age, reading level, and the one interest used as a door and the things to avoid.
 export function cardPrompt(ctx: CardContext): string {
-  const { child, chain, lens } = ctx;
+  const { chain } = ctx;
   const items = new Map(chain.topic.items.map((i) => [i.id, i]));
-  const lines = [
+  const lines = cardHead(ctx);
+  for (const l of chain.layers) {
+    const item = l.content_item_id ? items.get(l.content_item_id) : undefined;
+    lines.push(
+      `Layer ${l.layer}, named "${l.title}"`,
+      `  Statement: ${l.statement}`,
+      `  Question: ${l.question}`,
+      `  Accept: ${l.answer_key.accept.join("; ")}. Rubric: ${l.answer_key.rubric}`,
+      item ? `  With it: ${item.type} "${item.title}"${item.description ? ` (${item.description})` : ""}` : "  No picture or recording with this one.",
+    );
+  }
+  return lines.filter((l) => l !== "").join("\n");
+}
+
+// The card call's data up to "The idea chain:": the child, the lens, the way in, the subject, the perspective, a
+// parent's part and the family's words. Only the chain's topic, day and slot are read, never its layers, so a Claude
+// session that writes its own chain is given these same lines (docs/author-proof-slice.md).
+export function cardHead(ctx: Omit<CardContext, "chain"> & { chain: Pick<CardContext["chain"], "topic" | "day" | "slot"> }): string[] {
+  const { child, chain, lens } = ctx;
+  return [
     `Child: ${child.nickname}, age ${child.age}. Reading level: ${READING[child.reading]}.`,
     `Lens: ${lens}. Its question: ${LENS_QUESTIONS[lens]}`,
     ctx.door ? `Way in for the first card: the child is into ${ctx.door}.` : "No interest to use as the way in this time.",
@@ -107,17 +126,6 @@ export function cardPrompt(ctx: CardContext): string {
     "",
     "The idea chain:",
   ];
-  for (const l of chain.layers) {
-    const item = l.content_item_id ? items.get(l.content_item_id) : undefined;
-    lines.push(
-      `Layer ${l.layer}, named "${l.title}"`,
-      `  Statement: ${l.statement}`,
-      `  Question: ${l.question}`,
-      `  Accept: ${l.answer_key.accept.join("; ")}. Rubric: ${l.answer_key.rubric}`,
-      item ? `  With it: ${item.type} "${item.title}"${item.description ? ` (${item.description})` : ""}` : "  No picture or recording with this one.",
-    );
-  }
-  return lines.filter((l) => l !== "").join("\n");
 }
 
 // --- Checking what the model wrote ---
