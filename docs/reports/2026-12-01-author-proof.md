@@ -480,3 +480,28 @@ session starts."
 
 At the last stop, type `/wwc:close` to close and hold; typed clean, it is your go for the look; name a failure without
 it.
+
+## Your look again: Brandon's words (11:48)
+
+Brandon: "The look again. Check 1: the first five pairs, in order: =, =, =, =, =. "there is no difference between them
+now. i wouldn't pick one over the other on any of them". With five ties the API's card cannot reach six. Check 2: pass.
+"i briefly read through all 10, nothing jumps out as wrong"."
+
+**Check 1, the new blind pairs, scored against the key** (`quark-author\blind-pairs-2601-key.json`, seed 2601; every
+pair is from an imported tile):
+
+| Pair | Tile, child, layer | Pick | Writer |
+|---|---|---|---|
+| 1 | Then, Kiddo, layer 2 | = | no difference |
+| 2 | Listen, Bug, layer 4 | = | no difference |
+| 3 | Look, Kiddo, layer 1 | = | no difference |
+| 4 | Wonder, Kiddo, layer 4 | = | no difference |
+| 5 | Listen, Kiddo, layer 2 | = | no difference |
+| 6 to 10 | | no letter given | |
+
+- **No difference in all five scored: the API's card 0, the session's 0.** In his words, the same holds for every pair.
+- **The do-not-build line "the API's card is picked in 6 or more of the 10 pairs" is not reached**: with five ties it
+  cannot be. The first look's split was the API's card 6, the session's 2, no difference 2.
+- **No do-not-build line is crossed now:** the five in *The do-not-build lines, now* all hold.
+
+**Check 2:** pass ("i briefly read through all 10, nothing jumps out as wrong").
