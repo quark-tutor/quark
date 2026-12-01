@@ -93,7 +93,19 @@ Two kinds and no third: a planned stop the brief names, and an emergency stop of
 6. **Checks and difficulty** — delayed recall via `review_schedule`, hint-count difficulty dial, results in the digest.
 7. **Pilot** — four weeks with the boys.
 
-**Where we are (30 Nov 2026, night):** **The week builds with nobody's hands** (closed 30 Nov 2026 at 22:16 by Brandon's `/wwc:release` at *Your look*; the last bullet of this list).
+**Where we are (1 Dec 2026, midday):** **A Claude session writes one day, as a proof** (closed 1 Dec 2026 at 11:49 by Brandon's `/wwc:close` at *Your look*; the last bullet of this list). Nothing on live, on `main` or in what the boys see changed.
+- **What it proved:** on test, Claude Code sessions on the parent's own subscription wrote a day with no API call for the writing: four short lessons, each tile's four layers and both children's cards.
+  - Fresh sessions checked the facts.
+  - The build's own code checks and the gate, on the API, passed every card.
+  - On Brandon's second blind look, after a fix round, the session's cards and the API's could not be told apart: "there is no difference between them now".
+- **Where it is:** on `phase-4-wonder-wall`, pushed and not released (the brief: nothing in this job is wanted on live).
+  - `npm run author:day` is test only, and runs only when Brandon runs it.
+  - The branch is ahead of `main` by this job's commits and the 30 Nov release's records.
+- **Next:** the board was reset on 1 Dec 2026. Everything that stood there before, including the Next lists further down this note, is in `docs/board-archive.md`.
+  - The board's projects are: *The family's own Claude writes the week* (whose next slices the report names, for the chat), *What cannot shift off the API is tuned from tables*, *The parents' side, redesigned*, *A shorter weekly read* and *A math games rotation*.
+  - The chat's `docs/week-page-slice.md` still waits untracked.
+
+**The week builds with nobody's hands** (closed 30 Nov 2026 at 22:16 by Brandon's `/wwc:release` at *Your look*; the bullet before the last of this list).
 - **What it does:**
   - The app writes its own short lessons on Vercel, six firings a day, for the week the next Sunday build makes.
   - The Sunday build writes what a day lacks before building it, every hour from 6 am to 9 pm.
@@ -257,5 +269,24 @@ Two kinds and no third: a planned stop the brief names, and an emergency stop of
   - **Tests:** 564; typecheck and build clean.
   - **Released** to `main` on 30 Nov 2026 at 22:30 HST (`03c5cdf`, a fast-forward of 25 commits from `eef7b90`). M1 put the migration on live at 22:30. Week 6 was written ($13.56) and built ($11.51, 220 of 224 cards passed) on live by Code on Brandon's go.
   - **Spent:** $25.60 on test and $25.07 on live. Board row: *live*. Decisions in docs/08, "The week builds with nobody's hands", and "Code runs a stop's live commands on Brandon's go".
+- A Claude session writes one day, as a proof (1 Dec 2026, on `phase-4-wonder-wall`, pushed; *The family's own Claude writes the week*, `docs/author-proof-slice.md`, report `docs/reports/2026-12-01-author-proof.md`). Built and proven on `quark-test`. There is no migration, and nothing is on live. The as-built is in docs/04, *How a Claude session writes a day*.
+  - **The command:** `npm run author:day -- --week N --day D [--days N] [--<role> model[:effort]] [--plan]`. It is test only, and runs when Brandon runs it, never on a schedule. Before any session starts it prints the Claude account and plan and every role's model and effort, and it refuses unless signed in to the subscription. The defaults are in `author-settings.json`.
+  - **The sessions** are `claude -p`, with no person, no key, no database and no connector:
+    - a lesson writer (Opus 5.5, medium), which finds open items with the app's own search;
+    - a layers session for each tile (Opus 5.5, medium);
+    - a cards session for each child and tile (Sonnet 5.5, high);
+    - fresh check sessions (Sonnet 5.5, medium): lessons by `lesson-check.md`, layers by `ideas.md`'s own rule.
+  - **The import** goes through `buildWeek()`'s own two writers, then the gate on the API.
+  - **One copy of every rule:** each session's system prompt is a frame (`core/prompts/session-*.md`) followed by the app's own prompt files, word for word. Its data comes from the API's own functions.
+  - **Measured on test:**
+    - **The new day** (week 7, day 1, on the first design): four lessons kept, 32 of 32 cards passed and no question asked. It came to $12.96 at API prices, $8.92 of it the lesson writer's resumes. Its API money was $0.78, against the API's own day at $3.66.
+    - **The comparison day,** rewritten after the fix round: 13 sessions, 3.4 minutes, $1.49 at API prices, and 32 of 32 passed, against the API's 27.
+    - **Planted errors:** 9 of 9 caught.
+  - **The look:**
+    - The first blind pairs failed (the API's card 6 of 10).
+    - The fix round gave the sessions what the API's calls have.
+    - The second look had no difference in all five pairs scored, and nothing wrong. The lessons passed at the first look.
+  - **Tests:** 586; typecheck and build clean.
+  - **Spent:** $1.92 of API money on test. Board row: *on hold*, waiting on the next release. Decisions in docs/08, "A Claude session writes one day, as a proof".
 
 Success for version one: both boys use it unprompted 4+ days a week, sessions of 15+ minutes of real engagement, recall from three weeks earlier without hints, under 30 minutes a week of parent time.

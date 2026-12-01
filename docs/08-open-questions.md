@@ -480,6 +480,61 @@ Brief: `docs/week-without-hands-slice.md` (*Week 2 builds itself*), on `phase-4-
 - **Decided (30 Nov 2026, 22:13): Code runs a stop's live commands on Brandon's go.** It is recorded under *How Quark is built with Claude*, below, with what it replaces.
 - **Decided (30 Nov 2026, 22:16): `/wwc:release` at *Your look*.** It is Brandon's go for the look, and it starts the close and the release.
 
+## A Claude session writes one day, as a proof: decided in the brief and the job (1 Dec 2026)
+
+Brief: `docs/author-proof-slice.md` (*The family's own Claude writes the week*), on `phase-4-wonder-wall`; report `docs/reports/2026-12-01-author-proof.md`. As built: docs/04, *How a Claude session writes a day*. No migration. Proven on `quark-test`; nothing on live.
+
+- **Decided (1 Dec 2026, in the brief): the writing shifts off the API first; what cannot shift is tuned after.** Brandon: "$24 a week just isn't realistic for a family for an app."; "shift off of API first, then tune what we can't shift".
+- **Decided (1 Dec 2026, in the brief): the approval stays once a week, for the whole week.** Brandon: "we're not going to go day by day. if parents struggle to remember a weekly task a daily task will never get done".
+- **Decided (1 Dec 2026, in the brief): the API's writer and the hourly Sunday build stay as released.** Brandon: "he can stay put for now". This job changed neither.
+- **Decided (1 Dec 2026, in the brief): the author never checks itself.** The fact-check is a separate session, and the gate stays a separate check.
+- **Decided (1 Dec 2026, in the brief): rules 5 and 7 stand.** Every card passes the gate and waits for a guardian's tap. A session is told about a child only what the card prompt carries today.
+- **Decided (1 Dec 2026, in the brief): the session is held to the app's writer's rules.** These are: open sources only, the idea named in every title, no idea repeated, what the lessons lean on, no whole Hawaiʻi lesson, never text only.
+- **Decided (1 Dec 2026, 07:20, go at stop 1): the design, with three changes.**
+  - Go took:
+    - the one command;
+    - the sessions with no person in them, no key and no database;
+    - one copy of every rule, as a frame followed by the app's own prompt files;
+    - the import through `buildWeek()`'s own two writers;
+    - the item flag staying an API call;
+    - candidates found by the app's own search;
+    - a session's lessons kept as `session/<key>/<band>`;
+    - the table and its do-not-build lines;
+    - about $2 to $5 of API money.
+  - The changes, in Brandon's words:
+    1. "add Haiku 5.5 at its default effort to the fact-checker's table, a fourth setting."
+    2. "the day's sessions costing more than $10 at API prices is a measure in the table, not a "do not build on this" line; Brandon judges the load himself."
+    3. "before building on them, confirm --restricted and --permission-prompts against `claude --help` on this machine, and use the flags that exist to the same effect."
+  - Also: "the command prints which Claude account it is signed in as before any session starts". The `/usage` readings were "as you recommend": both readings are the whole job's, and the run's load comes from the sessions' token counts.
+- **Decided (1 Dec 2026, 07:20, at go): the author runs when Brandon runs the command, never on a schedule or a hook.** Brandon: "can we have this be a command I run when I choose to do it?" *Replaces* the brief's "It runs on Brandon's PC overnight for now" ("on my PC overnight is fine for now", 1 Dec).
+- **Decided (1 Dec 2026, 07:20, at go): it may write more than one week ahead when Brandon has allowance left.** Brandon: "i might want to do more than 7 days of lessons to bank a few extra cards". This is the session's rule; the app's own firings still write only for the next unbuilt week (23 Nov).
+- **Decided in the job (1 Dec 2026): `acceptEdits`, with `--permission-prompts none`.** Every flag in the design exists on Claude Code 2.1.333. `dontAsk` refused a write in the session's own folder, so `acceptEdits` is the flag "to the same effect" (go's change three).
+  - A write outside the folder is refused by `--restricted`.
+  - Any other command is refused, never asked.
+- **Decided in the job (1 Dec 2026): the fact-checker is Sonnet 5.5 at medium.** The planted set ran four ways:
+
+  | Setting | Planted errors caught | True claims named |
+  |---|---|---|
+  | Opus 5.5, high | 9 of 9 | 0 |
+  | Opus 5.5, medium | 9 of 9 | 0 |
+  | Sonnet 5.5, medium | 9 of 9 | 0 |
+  | Haiku 5.5, its default | 7 of 9 | 2 |
+
+  Sonnet at medium was the cheapest that met the line. *Replaces* stop 1's "until then, Opus 5.5 at high".
+- **Stop 2 (1 Dec 2026, 08:35): check 1 failed.** Brandon: "The look. Check 1, the ten pairs in order: B, A, A, B, B, B, =, =, A, A. Check 2: pass, "those are fine lessons". Check 3: pass, nothing wrong." Scored, the pairs went 6 to the API's card, 2 to the session's, and 2 with no difference.
+- **Decided (1 Dec 2026, 09:22, the fix round).** Brandon: "Not closed. Check 1 fails: the API's card was picked in 6 of 10. The session was not given what the API has."
+  - **The layers on Opus 5.5 and the cards on Sonnet 5.5, each at the effort the API's own calls run at.** Found: Opus 5.5's default effort is medium and Sonnet 5.5's is high. *Replaces* stop 1's one day writer on Sonnet 5.5 at medium.
+  - **The layers and the cards are written by separate sessions, the layers one tile at a time, as the API's calls are.** *Replaces* stop 1's one session for both, "so the cards are written by the one that knows why each layer is there".
+  - **A chain is held to `ideas.md`'s own rule, "what the topic summaries say or what is well established".** Its fact-checker names "an invented or wrong fact, date, number, name or cause, and a claim that contradicts the texts, and nothing else; lesson-check.md stays as it is for lessons." *Replaces* `session-check.md` v1, which held a chain to everything a lesson is held to.
+  - **Brandon sets the number of cards and every model and effort.** Brandon: "the # of cards, and the agent model and effort level are controlled by me directly when I use the session to create the cards. this includes all models used".
+    - The command takes how many days to write, and the model and effort of every role.
+    - The defaults are in one settings file, `author-settings.json`.
+    - It prints every role's model and effort before any session starts.
+    - *Replaces* stop 1's fixed models and efforts.
+- **Your look again (1 Dec 2026, 11:48), and `/wwc:close` at *Your look*, 11:49: checks 1 and 2 passed.**
+  - Brandon: "Check 1: the first five pairs, in order: =, =, =, =, =. "there is no difference between them now. i wouldn't pick one over the other on any of them". With five ties the API's card cannot reach six. Check 2: pass. "i briefly read through all 10, nothing jumps out as wrong"."
+  - The first look's checks 2 and 3 stand, since the lessons were not changed.
+
 ## How the tutor sounds: raised reviewing the first cards (15 Oct 2026)
 
 Brandon's review of the 14 Oct day 1 cards: a lot of words, one picture, and lines no human tutor would write. The worst was "Wren, you love art" on the listen card: it tells a child what he is instead of letting him see it for himself. Not a rule against definitional statements, which would bite later (calling a child a helper can be the right thing at the right moment). The question is the tutor's voice. Proposed as step 4d, after 2b, since a card that starts from a picture needs the picture.

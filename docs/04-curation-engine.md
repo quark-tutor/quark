@@ -163,6 +163,120 @@ Built 23 and 30 Nov 2026 (`docs/week-without-hands-slice.md`, report `docs/repor
 - **Decided (23 Nov 2026, in the brief): the parents do not pick short lessons; the app stocks itself, with no big pantry.** *Replaces* "one stop and one reply carry the theme and the 28" (8 Nov).
 - **Decided (23 Nov 2026, go):** "Never text only. A first card always has a picture or recording; try another idea until one is found." Holidays are placed on their days. There is no whole Hawaiʻi lesson, but a tie-in line is allowed when the reference supports it. *Replaces* stop 1's text-only last resort and "holidays are not placed".
 
+## How a Claude session writes a day
+
+Built 1 Dec 2026, as a proof (`docs/author-proof-slice.md`, report `docs/reports/2026-12-01-author-proof.md`; the decisions are in docs/08, *A Claude session writes one day, as a proof*). It runs on `quark-test` only, and nothing is on live. The app's own lesson writer and the Sunday build are unchanged.
+
+Claude Code sessions on the parent's own subscription write a day's short lessons, each tile's four layers and each child's cards. Fresh sessions check the facts. The build's own code and the gate, on the API as now, take it from there. The writing costs no API money.
+
+**Where it runs.** On Brandon's PC, when he runs `npm run author:day`, never on a schedule or a hook.
+- It is test only: there is no `:live` twin, and the script refuses a live env file.
+- Before any session starts, it prints:
+  - `Target: test`;
+  - the Claude account and plan, from `claude auth status`. It refuses unless the sign-in is `claude.ai`, the subscription;
+  - the days it will write, and the lessons and cards that makes;
+  - every role's model and effort.
+- `--plan` prints all of that and stops.
+- `--days N` writes N days from `--week` and `--day`, crossing into the next week after day 7.
+
+**The roles.** The defaults are in `author-settings.json` at the repository root. `--<role> model[:effort]` changes one role for a run (an alias such as `sonnet` and an effort from `low` to `max`, or `default`).
+
+| Role | What it is | Default |
+|---|---|---|
+| `lessons` | a session: proposes ideas, finds open pictures and recordings, writes the day's short lessons | Opus 5.5, medium |
+| `lesson-check` | a fresh session: checks each lesson against its article and records | Sonnet 5.5, medium |
+| `layers` | a session for each tile: writes its four layers | Opus 5.5, medium |
+| `chain-check` | a fresh session: checks the day's layers by `ideas.md`'s own rule | Sonnet 5.5, medium |
+| `cards` | a session for each child and tile: writes that child's four cards | Sonnet 5.5, high |
+| `flag` | an API call for each new item, as `content:fetch` makes it | Opus 5.5, medium |
+| `gate` | an API call for each card: the policy gate | Opus 5.5, medium |
+
+The writers' defaults are the API's own calls' settings. Those calls send no effort, so each runs at its model's default: medium on Opus 5.5 and high on Sonnet 5.5. `core/model.ts` takes an `effort` option, which only the `flag` and `gate` roles here use.
+
+**A session** (`scripts/author-session.ts`):
+- It is `claude -p` with the task on standard input, and these flags:
+  - `--restricted`;
+  - `--strict-mcp-config`, so no connector loads;
+  - `--tools`, naming Read, Write, Glob and Grep. The lesson writer may also run one command: `node scripts/author-find.mts`.
+  - `--permission-mode acceptEdits` and `--permission-prompts none`. Nothing is ever asked: a write outside the session's folder, or any other command, is refused on the spot. `dontAsk` refused a write in the session's own folder on this machine (1 Dec), which is why it is not used.
+  - `--max-budget-usd 15`;
+  - `--model` and `--effort`, from the role;
+  - `--output-format stream-json`.
+- Its environment has no `ANTHROPIC_*` variable and no Supabase, Google or cron secret. A session whose first line reports an API key, rather than the subscription, stops the run.
+- Its folder is outside the repository, under `C:\Users\BrandonReisen\quark-author\<run>\`, because it holds the children's nicknames. Every session's stream is kept there in `sessions/<label>.jsonl`.
+
+**One copy of every rule** (`core/curation/author-system.ts`):
+- A session's system prompt is a short frame, followed by the app's own prompt files, word for word:
+
+  | Frame | Followed by |
+  |---|---|
+  | `session-lessons.md` | `lesson-ideas.md` and `lesson.md` |
+  | `session-day.md` v2 | `ideas.md` |
+  | `session-cards.md` | `manner.md` and `card.md`, as `kidFacingPrompt()` gives them |
+  | `session-check.md` v2 | `lesson-check.md` |
+
+- Its task data comes from the API's own functions: `lessonTileData()`, `usedData()`, `lessonCheckData()`, `ideasPrompt()` and `cardPrompt()`. The API's calls use these functions too, and a test holds their words.
+
+**A day, in order:**
+1. **The lessons.**
+   - The lesson writer proposes ideas for the day's tiles.
+   - It runs `scripts/author-find.mts`: the app's own search and adapters (`core/content/find.ts`), with no key and no database. This puts the Wikipedia article and up to four open candidates, with their records, credit lines and thumbnails, in its folder.
+   - It writes the lessons.
+   - A fresh check session reads each lesson against its article, records and pictures, under `lesson-check.md`. A named claim goes back once, by `--resume`. If it is still named, the lesson is dropped and another idea is tried, up to three lessons a tile.
+   - The import runs the writer's code checks (`lessonProblems()`), then stores and flags the items (`syncItem`, on the API).
+   - The lesson is saved to `plan_topics` as `session/<key>/<band>`, kind `short`, after every lesson there is. `plan:import` keeps these rows.
+2. **The layers.**
+   - One session a tile, the four side by side, is given `ideasPrompt()`'s words and writes `chain.json`.
+   - A fresh check session reads the day's layers by `ideas.md`'s own rule: a chain may use "what the topic summaries say or what is well established". It names only an invented or wrong fact, date, number, name or cause, or a claim that contradicts the texts.
+   - The build's own checks then run: `parseIdeas()` and `firstLayerProblem()`.
+   - A chain gets one rewrite, by resume. A chain still failing is not imported, and its tile has no cards that day.
+3. **The cards.**
+   - One session for each child and tile, four at a time, is given `cardPrompt()`'s words with that tile's finished layers. That means the nickname, age, reading level, lens, way in and the family's words, and nothing else about the child (rule 7).
+   - `checkCards()` runs on every card. A card gets one rewrite; one still failing is saved held back, as the build saves it.
+4. **The import and the gate.**
+   - `buildDays()` takes the sessions' layers and cards as `buildWeek()`'s two writers (`writers` in `week-job.ts`). So saving the layers and cards, the lenses and doors, the questions and the database's own refusals all happen exactly as in the build.
+   - Then the gate, on the API (rule 5).
+   - A run stops before the next day once it is past $25 of API money.
+
+**The measures' tools** (`npm run author -- <command>`):
+- `compare`: writes a built day's layers and cards again from its own lessons, then checks and gates them in memory beside the API's cards. Nothing is written to the database.
+- `check-api`: runs the chain fact-check on the API's own layers.
+- `pairs`: draws ten blind pairs from a compare run, with the key in a separate file.
+- `planted`: runs a fact-checker on a set of planted errors.
+
+**Measured on test (1 Dec 2026):**
+- **A new day: week 7, day 1, Monday 14 December.**
+  - It used stop 1's design: one day writer on Sonnet 5.5 at medium, and Opus 5.5 at high as the fact-checker.
+  - Four lessons were kept, and the gate passed 32 of 32 cards. No question was asked.
+  - The sessions came to $12.96 at API prices, $8.92 of it the lesson writer's resumes.
+  - API money was $0.78, against the API's own day at $3.66.
+- **The comparison day (week 6, day 7) rewritten by the design above:**
+  - 13 sessions in 3.4 minutes, $1.49 at API prices;
+  - every chain clean on its first check;
+  - the gate passed all 32 cards, where the API's own day had 27 passed and 5 held back by the card checks.
+- **Blind pairs:** on Brandon's second look there was no difference in any pair he scored. The first look, with the one day writer, went 6 to the API's card, 2 to the session's, and 2 with no difference.
+- **Planted errors:** Sonnet 5.5 at medium caught 9 of 9 and named no true claim.
+
+**What it cannot catch:**
+- a mistake in the reference itself, or one the writer and the checker both read the same wrong way;
+- a credit line that reads wrong but passes `creditProblem()` (the report's *Found, not built*).
+
+- **Decided (1 Dec 2026, in the brief): the writing shifts off the API first; what cannot shift is tuned after.**
+- **Decided (1 Dec 2026, in the brief): the approval stays once a week, for the whole week.**
+- **Decided (1 Dec 2026, in the brief): the API's writer and the hourly Sunday build stay as released.**
+- **Decided (1 Dec 2026, in the brief): the author never checks itself.** The fact-check is a separate session, and the gate stays a separate check.
+- **Decided (1 Dec 2026, in the brief): rules 5 and 7 stand.** Every card passes the gate and waits for a guardian's tap, and a session is told about a child only what the card prompt carries.
+- **Decided (1 Dec 2026, in the brief): the session is held to the app's writer's rules,** as the app's writer is: open sources only, the idea named in every title, no idea repeated, no whole Hawaiʻi lesson, never text only.
+- **Decided (1 Dec 2026, go): the author runs when Brandon runs the command, never on a schedule or a hook.** *Replaces* the brief's "on my PC overnight for now".
+- **Decided (1 Dec 2026, go): it may write more than one week ahead.** This is the session's rule. The app's firings still write only for the next unbuilt week.
+- **Decided (1 Dec 2026, in the job): the fact-checker is Sonnet 5.5 at medium**, the cheapest of four settings that caught at least 8 of 9 planted errors. *Replaces* stop 1's "until then, Opus 5.5 at high".
+- **Decided (1 Dec 2026, fix round):**
+  - the layers run on Opus 5.5 and the cards on Sonnet 5.5, each at the API's own calls' effort;
+  - they are separate sessions, one a tile and one a child and tile.
+  - *Replaces* stop 1's one day writer on Sonnet 5.5 at medium.
+- **Decided (1 Dec 2026, fix round): a chain is held to `ideas.md`'s own rule.** *Replaces* `session-check.md` v1, which held a chain to everything a lesson is held to. Lessons stay held to `lesson-check.md`.
+- **Decided (1 Dec 2026, fix round): Brandon sets every role's model and effort, and how many days.** The defaults are in one settings file, and every role is printed before any session starts. *Replaces* stop 1's fixed models and efforts.
+
 ## How the gate is built
 
 Built 20 Oct 2026, phase 3 step 5 (`docs/gate-slice.md`; the decisions are in docs/08, "The policy gate"). Rule 5: a card leaves `pending` only through the gate, to `passed` or `blocked`. Nothing else in the code sets `passed`, and the gate never rewrites a card, so `rewritten` stays unused: a card it holds back is rebuilt (`week:build --rebuild --child`) or left out.
