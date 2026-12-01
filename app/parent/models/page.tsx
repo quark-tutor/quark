@@ -517,6 +517,7 @@ function ModelLine({ m }: { m: RunModel }) {
 
 function describe(r: Run, title?: string) {
   if (r.kind === "content:fetch") return "Fetching pictures and recordings";
+  if (r.kind === "lessons") return `Short lessons written for week ${r.week ?? "?"}`;
   const days = r.days ? `${r.days} day${r.days === 1 ? "" : "s"}` : "";
   const kids = r.children ? `${r.children === 1 ? "one child" : `${r.children} children`}` : "";
   return (
