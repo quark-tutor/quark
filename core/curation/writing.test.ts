@@ -106,5 +106,7 @@ describe("where the writing stands", () => {
   it("says plainly when nothing is written from today on", () => {
     const s = standingLines({ now: tuesday, weeks: [{ ...week6, days: all("empty") }, week7()], costs: MEASURED_COSTS, last: null });
     expect(s.ahead).toBe("No day is written from today on: the boys' wall is empty until one is.");
+    const gap = standingLines({ now: tuesday, weeks: [{ ...week6, days: all("empty") }, week7({ status: "review", days: all("written") })], costs: MEASURED_COSTS, last: null });
+    expect(gap.ahead).toBe("No day is written from today on: the boys' wall is empty until one is. The next written day is Monday 7 December.");
   });
 });

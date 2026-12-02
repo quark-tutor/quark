@@ -4,7 +4,10 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { AUTHOR_DEFAULTS, DAYS_MAX, EFFORTS, modelsFor, ROLE_INFO, ROLES, settingText, type Effort } from "@/core/curation/author";
 import { readSaved } from "@/core/curation/author-db";
+import { standingLines } from "@/core/curation/writing";
+import { readWriting } from "@/core/curation/writing-db";
 import { requireGuardian } from "@/lib/guardian";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { CopyCommand } from "./copy-command";
 import { WritingForm } from "./writing-form";
@@ -39,8 +42,22 @@ async function Writing() {
   if (!guardian) return <p>This account isn&rsquo;t set up as a guardian. Ask whoever runs Quark to add you.</p>;
 
   const supabase = await createClient();
-  const [saved, guardians] = await Promise.all([readSaved(supabase, guardian.familyId), supabase.from("guardians").select("id, display_name")]);
+  const [saved, guardians, family] = await Promise.all([
+    readSaved(supabase, guardian.familyId),
+    supabase.from("guardians").select("id, display_name"),
+    supabase.from("families").select("id, timezone").single(),
+  ]);
   if (guardians.error) throw guardians.error;
+  if (family.error) throw family.error;
+  // Where the writing stands, read on the server with the service role, scoped to this guardian's family: the plan and
+  // the week's lessons are read as the build reads them (core/curation/writing-db.ts).
+  let standing: ReturnType<typeof standingLines> | null = null;
+  let standingError: string | null = null;
+  try {
+    standing = standingLines(await readWriting(createAdminClient(), { id: family.data.id, timezone: family.data.timezone ?? "Pacific/Honolulu" }));
+  } catch (e) {
+    standingError = e instanceof Error ? e.message : String(e);
+  }
   const nameOf = new Map((guardians.data ?? []).map((g) => [g.id, g.display_name as string]));
   const timeZone = "Pacific/Honolulu";
   const when = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -59,6 +76,21 @@ async function Writing() {
 
   return (
     <>
+      <section className={styles.section}>
+        <h2>Where the writing stands</h2>
+        {standing ? (
+          <ul className={styles.standing}>
+            <li>{standing.ahead}</li>
+            {standing.next ? <li>{standing.next}</li> : null}
+            {standing.deadline ? <li>{standing.deadline}</li> : null}
+            <li>{standing.cost}</li>
+            <li>{standing.last}</li>
+          </ul>
+        ) : (
+          <p className={styles.error}>Couldn&rsquo;t read where the writing stands: {standingError}</p>
+        )}
+      </section>
+
       <section className={styles.section}>
         <h2>What a run does</h2>
         <p className={styles.muted}>

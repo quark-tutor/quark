@@ -129,9 +129,11 @@ export function standingLines(input: { now: Moment; weeks: WeekView[]; costs: Co
     covered.add(w.week);
   }
   const coveredWords = weeks.filter((w) => covered.has(w.week)).map((w) => `week ${w.week} is ${statusWords(w.status)}`);
+  // With nothing from today, the next written days, if any are (a week written ahead of a gap).
+  const later = weeks.flatMap((w) => (w.status === null ? [] : w.days.flatMap((s, i) => (s !== "empty" && addDays(w.start, i) > today ? [addDays(w.start, i)] : []))));
   const ahead = through
     ? `The boys have days written through ${dayWords(through)}: ${plural(count, "day")}, today included. ${coveredWords.join("; ").replace(/^w/, "W")}.`
-    : "No day is written from today on: the boys' wall is empty until one is.";
+    : `No day is written from today on: the boys' wall is empty until one is.${later.length ? ` The next written day is ${dayWords(later[0])}.` : ""}`;
 
   // The first week not begun that is not wholly written.
   const target = weeks.find((w) => w.start > today && w.status !== "live" && w.status !== "done" && w.days.some((s) => s !== "written")) ?? null;

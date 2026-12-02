@@ -7,6 +7,8 @@ import { lessonsSummary } from "@/core/curation/lessons-line";
 import { longDay } from "@/core/curation/live";
 import { readyWeek, sundayLine } from "@/core/curation/sunday-line";
 import { todayIn } from "@/core/curation/week";
+import { standingLines } from "@/core/curation/writing";
+import { readWriting } from "@/core/curation/writing-db";
 import { ageFrom } from "@/lib/beliefs";
 import { requireGuardian } from "@/lib/guardian";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -77,6 +79,14 @@ async function ParentHome() {
     t.status === "review" ? "ready for you to read" : t.status === "live" ? `live from ${longDay(t.week_start)}` : t.status === "generating" ? "being built" : t.status;
   const when = (iso: string | null) =>
     iso ? new Date(iso).toLocaleString("en-US", { timeZone, dateStyle: "medium", timeStyle: "short" }) : "never";
+  // The writing's one line (docs/author-live-slice.md): how far ahead the days are written, and by when to write more.
+  let writing: string | null = null;
+  try {
+    const fam = (await createAdminClient().from("families").select("id, timezone").eq("id", guardian.familyId).single()).data;
+    if (fam) writing = standingLines(await readWriting(createAdminClient(), { id: fam.id, timezone: fam.timezone ?? timeZone })).short;
+  } catch {
+    writing = null; // the writing page says what went wrong
+  }
   const children = kids.data ?? [];
   const nickname = new Map(children.map((k) => [k.id, k.nickname]));
   const paired = devices.data ?? [];
@@ -205,7 +215,7 @@ async function ParentHome() {
 
       <section className={styles.section}>
         <h2>Writing the days</h2>
-        <p className={styles.muted}>Your own Claude writes the boys&rsquo; days on your subscription; the app writes only what you have not.</p>
+        <p className={styles.muted}>{writing ?? "Your own Claude writes the boys’ days on your subscription; the app writes only what you have not."}</p>
         <p className={styles.row}>
           <Link href="/parent/writing">Set what a run does</Link>
         </p>
