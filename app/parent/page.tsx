@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { agendaLine } from "@/core/agenda/agenda";
 import type { CronRow } from "@/core/curation/cron";
 import { LESSONS_ACTION } from "@/core/curation/lessons";
 import { lessonsSummary } from "@/core/curation/lessons-line";
@@ -50,7 +51,7 @@ async function ParentHome() {
     .is("rejected_at", null);
   // The Sunday build's own rows (no guardian wrote them): the last nine days is enough to find this Sunday's.
   const since = new Date(Date.now() - 9 * 86_400_000).toISOString();
-  const [family, guardians, kids, devices, answers, content, themes, cron, lessonRows] = await Promise.all([
+  const [family, guardians, kids, devices, answers, content, themes, cron, lessonRows, agenda] = await Promise.all([
     supabase.from("families").select("name, timezone").single(),
     supabase.from("guardians").select("id, display_name").eq("active", true).order("created_at"),
     supabase.from("children").select("id, nickname, birth_month").order("birth_month"),
@@ -65,8 +66,10 @@ async function ParentHome() {
     supabase.from("audit_log").select("id, created_at, target").eq("action", "week.cron").gte("created_at", since).order("created_at").returns<CronRow[]>(),
     // The app's own lesson writer's rows (docs/week-without-hands-slice.md), the same nine days.
     supabase.from("audit_log").select("id, created_at, target").eq("action", LESSONS_ACTION).gte("created_at", since).order("created_at").returns<CronRow[]>(),
+    // The agenda's counts (docs/agenda-slice.md): from the source, the family's own, set aside, marked.
+    supabase.from("agenda_entries").select("origin, set_aside_at, marked_at"),
   ]);
-  for (const result of [family, guardians, kids, devices, answers, content, themes, cron, lessonRows]) if (result.error) throw result.error;
+  for (const result of [family, guardians, kids, devices, answers, content, themes, cron, lessonRows, agenda]) if (result.error) throw result.error;
 
   const timeZone = family.data?.timezone ?? "Pacific/Honolulu";
   const ready = readyWeek(themes.data ?? [], todayIn(timeZone));
@@ -218,6 +221,14 @@ async function ParentHome() {
         <p className={styles.muted}>{writing ?? "Your own Claude writes the boys’ days on your subscription; the app writes only what you have not."}</p>
         <p className={styles.row}>
           <Link href="/parent/writing">Set what a run does</Link>
+        </p>
+      </section>
+
+      <section className={styles.section}>
+        <h2>The agenda</h2>
+        <p className={styles.muted}>{agendaLine(agenda.data ?? [])}</p>
+        <p className={styles.row}>
+          <Link href="/parent/agenda">Read it and make it yours</Link>
         </p>
       </section>
 

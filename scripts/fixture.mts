@@ -22,6 +22,8 @@
 //   npm run fixture -- device <n>           pair a device to child n (1 or 2, oldest first) and print its cookie, so
 //                                           the kid view can be asked with curl, as a paired iPad asks it
 //   npm run fixture -- code <n>             a six-digit pairing code for child n, as /parent makes one, to type at /kid/pair
+//   npm run fixture -- sign-in [n]          a one-time sign-in link on the dev server for guardian n (1, oldest first)
+//   npm run fixture -- agenda-forget <key>  delete one of the family's own agenda entries (f-001), never one from the source
 //   npm run fixture -- forget <device id>   forget that device, as "Forget this iPad" does
 //   npm run fixture -- judge [model]        the judge of a child's answer over slice 1's invented answers and the answers
 //                                           to a hint, the word rule beside it (scripts/judge-table.mts); reads no database
@@ -428,6 +430,24 @@ if (command === "show") {
       `read lines ${Math.round(all.read / n)} a day, about ${Math.round(all.readCharacters / Math.max(all.read, 1))} characters each; the longest line ${all.longest}. ` +
       `A 30-day month at this rate: ${Math.round((all.characters / n) * 30).toLocaleString()} characters.`,
   );
+} else if (command === "sign-in") {
+  // A one-time sign-in link on the dev server for test's guardian n (oldest first), made by the service role's
+  // generateLink, which sends no email (docs/agenda-slice.md: Code's checks without Chrome). Test only: this script reads
+  // .env.local alone, and announceTarget refuses live values there.
+  const gs = must(await db.from("guardians").select("auth_user_id, display_name").eq("family_id", familyId).eq("active", true).order("created_at"), "guardians") as { auth_user_id: string; display_name: string }[];
+  const g = gs[Number(arg ?? 1) - 1];
+  if (!g) throw new Error(`Say which guardian, 1 to ${gs.length}: npm run fixture -- sign-in 1`);
+  const user = await db.auth.admin.getUserById(g.auth_user_id);
+  if (user.error || !user.data.user?.email) throw new Error(`The guardian's account: ${user.error?.message ?? "no email"}`);
+  const link = await db.auth.admin.generateLink({ type: "magiclink", email: user.data.user.email });
+  if (link.error) throw new Error(`generateLink: ${link.error.message}`);
+  console.log(`A one-time sign-in link for ${g.display_name}, on test, for the dev server:\n${process.env.DEV_ORIGIN ?? "http://localhost:3000"}/auth/confirm?token_hash=${link.data.properties.hashed_token}&type=magiclink`);
+} else if (command === "agenda-forget") {
+  // Delete one of the family's own agenda entries on test (docs/agenda-slice.md: Code's check that a guardian can add
+  // one leaves nothing behind). Never an entry from the source; the page itself deletes nothing.
+  if (!/^f-\d{3}$/.test(arg ?? "")) throw new Error("Say which of the family's own entries: npm run fixture -- agenda-forget f-001");
+  const gone = must(await db.from("agenda_entries").delete().eq("family_id", familyId).eq("origin", "family").eq("key", arg).select("key"), "agenda_entries") as { key: string }[];
+  console.log(gone.length ? `Deleted ${arg}.` : `No entry ${arg} of the family's own.`);
 } else if (command === "audit") {
   const n = arg ? Number(arg) : 12;
   const rows = must(await db.from("audit_log").select("created_at, action, target").eq("family_id", familyId).order("created_at", { ascending: false }).limit(n), "audit_log") as {

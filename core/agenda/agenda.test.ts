@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  agendaLine,
   agendaProblems,
   ALL_GROUPS,
   bringBackProblem,
@@ -152,6 +153,12 @@ describe("a guardian's say (rule 2)", () => {
       practises: ["cause-effect"],
     });
     expect(form({ name: "", lines: "", grade: "9", domain: "cooking" })).toEqual({ problems: ["Give it a name.", "Say in a line or two what it is for and why it matters.", "Choose a grade from 2 to 6, or any.", "Choose a domain."] });
+  });
+  it("gives /parent one line of counts", () => {
+    expect(agendaLine([])).toMatch(/^No agenda yet/);
+    expect(agendaLine([{ origin: "source", set_aside_at: "x", marked_at: null }, { origin: "source", set_aside_at: null, marked_at: "x" }, { origin: "family", set_aside_at: null, marked_at: null }])).toBe(
+      "2 entries from the source and 1 of your own; 1 set aside, 1 marked as mattering most. Nothing reads it yet.",
+    );
   });
   it("numbers a family's own entries", () => {
     expect(nextFamilyKey([])).toBe("f-001");

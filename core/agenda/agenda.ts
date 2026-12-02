@@ -323,6 +323,15 @@ export function nextFamilyKey(keys: readonly string[]): string {
   return `f-${String((n.length ? Math.max(...n) : 0) + 1).padStart(3, "0")}`;
 }
 
+// /parent's one line about the agenda.
+export function agendaLine(rows: readonly { origin: string; set_aside_at: string | null; marked_at: string | null }[]): string {
+  if (!rows.length) return "No agenda yet. It is what the lesson writer will draw on for ideas, and you make it yours.";
+  const own = rows.filter((r) => r.origin === "family").length;
+  const aside = rows.filter((r) => r.set_aside_at).length;
+  const marked = rows.filter((r) => r.marked_at).length;
+  return `${rows.length - own} entries from the source and ${own} of your own; ${aside} set aside, ${marked} marked as mattering most. Nothing reads it yet.`;
+}
+
 // Where an entry comes from, in the page's words: "Grade 4 · World II · pp. 64–65".
 export function sourceText(e: Pick<Entry, "grade" | "source_ref">): string {
   if (!e.source_ref) return "";
