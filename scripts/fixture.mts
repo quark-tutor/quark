@@ -25,6 +25,8 @@
 //   npm run fixture -- sign-in [n]          a one-time sign-in link on the dev server for guardian n (1, oldest first)
 //   npm run fixture -- agenda-forget <key>  delete one of the family's own agenda entries (f-001), never one from the source
 //   npm run fixture -- forget <device id>   forget that device, as "Forget this iPad" does
+//   npm run fixture -- record-proof         set week 6 live and plant invented answers on its cards, one case of each fact
+//                                           the record works out (docs/record-slice.md); record-proof check compares
 //   npm run fixture -- judge [model]        the judge of a child's answer over slice 1's invented answers and the answers
 //                                           to a hint, the word rule beside it (scripts/judge-table.mts); reads no database
 //   npm run fixture -- today <date>         move that day's cards to today where the family lives and set their week
@@ -700,6 +702,128 @@ if (command === "show") {
   console.log(`Done. Test's next week is ${week + 1}; all ${lessons.length / 2} file lessons are used.`);
 } else if (command === "judge") {
   await (await import("./judge-table.mts")).runJudgeTable(arg);
+} else if (command === "record-proof") {
+  // The record's checks with a known answer (docs/record-slice.md, stop 1's design 8): week 6 is set live, as the tap
+  // would, and invented answers are planted on its cards for each case, so what the record says of each can be checked
+  // against what was planted. `record-proof check` reads the record's facts through 13 Dec and compares. Test only.
+  const { readRecordRows } = await import("../core/record/load.ts");
+  const { recordFacts } = await import("../core/record/facts.ts");
+  const UNTIL = "2026-12-13";
+  const t = await theme(6);
+  const kids = (must(await db.from("children").select("id").eq("family_id", familyId).order("birth_month"), "children") as { id: string }[]).map((k) => k.id);
+  if (kids.length !== 2) throw new Error(`Expected two children on test, found ${kids.length}.`);
+  const live = (must(await db.from("themes").select("plan_week, status").eq("family_id", familyId).eq("status", "live"), "themes") as { plan_week: number }[]).map((x) => x.plan_week);
+  // Each case: a child, a day of week 6, the nth chain of that child's day with four layers, and what is planted.
+  type Plant = { child: number; day: string; nth: number; plant: (hints: number) => { layer: number; verdict: string | null; correct: boolean | null }[]; expect: string[]; what: string };
+  const right = (layer: number) => ({ layer, verdict: "right", correct: true });
+  const nope = (layer: number) => ({ layer, verdict: "not_yet", correct: false });
+  const CASES: Plant[] = [
+    { child: 1, day: "2026-12-07", nth: 0, what: "right at the first try to layer 4", plant: () => [1, 2, 3, 4].map(right), expect: ["first_try", "first_try", "first_try", "first_try"] },
+    { child: 1, day: "2026-12-07", nth: 1, what: "hints then right; an answer to the hint", plant: () => [nope(1), { layer: 1, verdict: "close", correct: false }, right(1), nope(2), { layer: 2, verdict: "hint", correct: false }, right(2)], expect: ["right_later", "right_later", "not_answered", "not_reached"] },
+    { child: 2, day: "2026-12-07", nth: 0, what: "the hints run out and he is sent to a person", plant: (h) => Array.from({ length: h + 1 }, () => nope(1)), expect: ["handed_off", "not_reached", "not_reached", "not_reached"] },
+    { child: 1, day: "2026-12-08", nth: 0, what: "an open question answered at layer 4", plant: () => [right(1), right(2), right(3), { layer: 4, verdict: null, correct: null }], expect: ["first_try", "first_try", "first_try", "open"] },
+    { child: 2, day: "2026-12-08", nth: 0, what: "no verdict, as before 1 Nov", plant: () => [{ layer: 1, verdict: null, correct: false }, { layer: 1, verdict: null, correct: true }], expect: ["right_later", "not_answered", "not_reached", "not_reached"] },
+    { child: 2, day: "2026-12-08", nth: 1, what: "left after one guess", plant: () => [nope(1)], expect: ["left", "not_reached", "not_reached", "not_reached"] },
+  ];
+  const VISIT_ONLY = { child: 2, day: "2026-12-09" }; // his wall opened, nothing answered
+  const proofPath = "C:/Users/BrandonReisen/quark-author/record/test/proof.json";
+
+  if (arg === "check") {
+    const { existsSync, readFileSync } = await import("node:fs");
+    if (!existsSync(proofPath)) throw new Error("No proof.json: run npm run fixture -- record-proof first.");
+    const proof = JSON.parse(readFileSync(proofPath, "utf8")) as { cases: { child: number; day: string; slot: string; what: string; expect: string[] }[]; visit: { child: number; day: string } };
+    const facts = recordFacts(await readRecordRows(db, familyId), UNTIL);
+    let failed = 0;
+    for (const c of proof.cases) {
+      const f = (facts.get(kids[c.child - 1]) ?? []).find((x) => x.day === c.day && x.slot === c.slot);
+      const got = f ? f.layers.map((l) => l.outcome) : [];
+      const ok = JSON.stringify(got) === JSON.stringify(c.expect);
+      if (!ok) failed += 1;
+      console.log(`${ok ? "pass" : "FAIL"}  child ${c.child} ${c.day} ${c.slot}: ${c.what}. Expected ${c.expect.join(", ")}; the record says ${got.join(", ") || "nothing"}.`);
+    }
+    const visit = (facts.get(kids[proof.visit.child - 1]) ?? []).filter((x) => x.day === proof.visit.day);
+    const visitOk = visit.length > 0 && visit.every((x) => !x.answered && x.wallOpened && x.cannotTell.some((s) => /Quark cannot tell/.test(s)));
+    if (!visitOk) failed += 1;
+    console.log(`${visitOk ? "pass" : "FAIL"}  child ${proof.visit.child} ${proof.visit.day}: his wall opened and nothing answered; ${visit.length} lessons, each "not answered; whether he opened this card, Quark cannot tell".`);
+    const noVisit = (facts.get(kids[0]) ?? []).filter((x) => x.day === "2026-12-10");
+    const noVisitOk = noVisit.length > 0 && noVisit.every((x) => !x.answered && !x.wallOpened);
+    if (!noVisitOk) failed += 1;
+    console.log(`${noVisitOk ? "pass" : "FAIL"}  child 1 2026-12-10: no visit; ${noVisit.length} lessons, each "not answered; his wall was not opened that day".`);
+    const after = [...facts.values()].flat().filter((x) => x.day > UNTIL).length;
+    if (after) failed += 1;
+    console.log(`${after ? "FAIL" : "pass"}  no lesson after ${UNTIL} is had: ${after}.`);
+    console.log(failed ? `${failed} failed.` : "Every case as planted.");
+    process.exit(failed ? 1 : 0);
+  }
+
+  console.log(`About to set week 6 (starting ${t.week_start}, status ${t.status}) live on test, delete every answer and every planted visit on its cards, and plant ${CASES.length} cases of invented answers and one visit with no answer. Weeks live on test now: ${live.join(", ") || "none"}.`);
+  const cards = must(await db.from("cards").select("id, child_id, day, slot, layer, policy, body, questions(id)").eq("theme_id", t.id).order("day").order("slot").order("layer"), "cards") as {
+    id: string;
+    child_id: string;
+    day: string;
+    slot: string;
+    layer: number;
+    policy: string;
+    body: { hints: string[] };
+    questions: { id: string }[];
+  }[];
+  const qs = cards.flatMap((c) => c.questions.map((q) => q.id));
+  for (let i = 0; i < qs.length; i += 100) must(await db.from("attempts").delete().in("question_id", qs.slice(i, i + 100)).select("id"), "attempts");
+  must(await db.from("sessions").delete().eq("family_id", familyId).eq("device", "record-proof").select("id"), "sessions");
+  if (t.status !== "live") {
+    must(await db.from("themes").update({ status: "live" }).eq("family_id", familyId).eq("id", t.id).select("id"), "themes");
+    must(await db.from("audit_log").insert({ family_id: familyId, guardian_id: null, action: "fixture.live", target: { theme: t.id } }).select("id"), "audit_log");
+  }
+  // A day's chains for a child: slots whose four layers all passed, in the wall's slot order.
+  const chainsOf = (child: string, day: string) => {
+    const bySlot = new Map<string, typeof cards>();
+    for (const c of cards.filter((x) => x.child_id === child && x.day === day)) bySlot.set(c.slot, [...(bySlot.get(c.slot) ?? []), c]);
+    return ["look", "wonder", "listen", "then"].map((s) => bySlot.get(s) ?? []).filter((l) => l.length === 4 && l.every((c) => c.policy === "passed" && c.questions.length));
+  };
+  const session = async (child: string, day: string) =>
+    (must(await db.from("sessions").insert({ family_id: familyId, child_id: child, device: "record-proof", started_at: `${day}T22:00:00Z`, ended_at: `${day}T22:20:00Z` }).select("id").single(), "sessions") as { id: string }).id;
+  const planted: { child: number; day: string; slot: string; what: string; expect: string[] }[] = [];
+  const sessions = new Map<string, string>();
+  let n = 0;
+  for (const c of CASES) {
+    const child = kids[c.child - 1];
+    const chain = chainsOf(child, c.day)[c.nth];
+    if (!chain) throw new Error(`Child ${c.child} has no ${c.nth + 1}th whole chain on ${c.day}.`);
+    const sk = `${c.child}:${c.day}`;
+    if (!sessions.has(sk)) sessions.set(sk, await session(child, c.day));
+    const hintsSeen = new Map<number, number>();
+    const rows = c.plant(chain[0].body.hints.length).map((p) => {
+      const card = chain[p.layer - 1];
+      const before = hintsSeen.get(p.layer) ?? 0;
+      if (p.verdict === "not_yet" || p.verdict === "close" || (p.verdict === null && p.correct === false)) hintsSeen.set(p.layer, before + 1);
+      n += 1;
+      return {
+        family_id: familyId,
+        session_id: sessions.get(sk)!,
+        child_id: child,
+        question_id: card.questions[0].id,
+        mode: "teach",
+        answer: `invented answer ${n}`,
+        correct: p.correct,
+        verdict: p.verdict,
+        judged_by: p.verdict ? "model" : null,
+        reasoning: p.verdict ? "An invented answer for the record's proof." : null,
+        hints_used: Math.min(before, card.body.hints.length),
+        seconds: 5 + (n % 20),
+        created_at: `${c.day}T22:${String(n % 60).padStart(2, "0")}:00Z`,
+      };
+    });
+    must(await db.from("attempts").insert(rows).select("id"), "attempts");
+    planted.push({ child: c.child, day: c.day, slot: chain[0].slot, what: c.what, expect: c.expect });
+    console.log(`  child ${c.child} ${c.day} ${chain[0].slot}: ${c.what} (${rows.length} answers)`);
+  }
+  await session(kids[VISIT_ONLY.child - 1], VISIT_ONLY.day);
+  console.log(`  child ${VISIT_ONLY.child} ${VISIT_ONLY.day}: his wall opened, nothing answered`);
+  must(await db.from("audit_log").insert({ family_id: familyId, guardian_id: null, action: "fixture.record-proof", target: { theme: t.id, cases: CASES.length, answers: n } }).select("id"), "audit_log");
+  const { mkdirSync, writeFileSync } = await import("node:fs");
+  mkdirSync("C:/Users/BrandonReisen/quark-author/record/test", { recursive: true });
+  writeFileSync(proofPath, JSON.stringify({ cases: planted, visit: VISIT_ONLY }, null, 2));
+  console.log(`Done: ${n} invented answers. Week 6 is live on test. Check with: npm run fixture -- record-proof check`);
 } else {
   console.log("Usage: npm run fixture -- show <week> | unpass <week> | delete-week <week> | audit [n] | runs [n] | answers [n] | speech [n] | card <id> | numbers <week> | day <date> | device <n> | forget <device id> | judge [model] | today <date>");
   process.exit(1);

@@ -34,6 +34,8 @@
     "agenda": "node --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/agenda.mts",
     "agenda:import": "node --env-file=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/agenda-import.mts",
     "agenda:import:live": "node --env-file=.env.live.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/agenda-import.mts",
+    "record": "node --env-file=.env.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/record.mts",
+    "record:live": "node --env-file=.env.live.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/record.mts",
     "gate": "node --env-file=.env.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/gate.mts",
     "gate:live": "node --env-file=.env.live.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/gate.mts",
     "cron:week": "node --env-file=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/cron.mts --route week",
