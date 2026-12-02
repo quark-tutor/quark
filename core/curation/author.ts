@@ -25,47 +25,135 @@ import type { IdeaLayer, OfferedItem } from "./types.ts";
 export type SessionKind = "lessons" | "layers" | "cards" | "check";
 
 // A model and an effort. "default" leaves the effort to the model's own (medium on Opus 5.5 and Haiku 5.5, high on
-// Sonnet 5.5).
-export const EFFORTS = ["low", "medium", "high", "xhigh", "max", "default"] as const;
+// Sonnet 5.5 and Fable 5.2). Every model offered takes all five efforts (the Messages API reference in Claude Code's
+// claude-api skill, cached 3 Nov 2026, *Thinking & Effort*; read 1 Dec 2026).
+export const EFFORTS = ["default", "low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
 export type Setting = { name: string; model: string; effort: Effort };
 
-// Every model a run uses, each set by Brandon (1 Dec 2026: "the # of cards, and the agent model and effort level are
-// controlled by me directly when I use the session to create the cards. this includes all models used"). The defaults
-// are in author-settings.json at the repository's root; a run's --<role> model[:effort] changes one for that run.
-export const ROLES = ["lessons", "lesson-check", "layers", "chain-check", "cards", "flag", "gate"] as const;
+// Every model a run uses, each set by a guardian on /parent/writing (Brandon, 1 Dec 2026: "the # of cards, and the
+// agent model and effort level are controlled by me directly … this includes all models used"; "I want a place that's
+// clear, a page in the quark site … that gives me the ability to change agent models/efforts"). Saved in
+// author_settings (20261201000000); with no row saved, AUTHOR_DEFAULTS. A run's --<role> model[:effort] changes one for
+// that run. layer-check was chain-check until 1 Dec 2026; --chain-check still works.
+export const ROLES = ["lessons", "lesson-check", "layers", "layer-check", "cards", "flag", "gate"] as const;
 export type Role = (typeof ROLES)[number];
-export type Settings = { days: number; roles: Record<Role, Setting> };
+export const ROLE_ALIASES: Readonly<Record<string, Role>> = { "chain-check": "layer-check" };
 
-const ALIASES: Record<string, string> = { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5", fable: "claude-fable-5-2" };
+export type Model = { id: string; name: string; alias: string; ownEffort: Exclude<Effort, "default">; sessionsOnly: boolean };
+// Fable 5.2 runs only as a session on the subscription, never as one of the two API calls (Brandon, 1 Dec 2026, at go:
+// "offer Fable 5.2 as a model for the five roles that run as sessions on the subscription, with whatever efforts it
+// takes; leave it off the two API roles").
+export const MODELS: readonly Model[] = [
+  { id: "claude-opus-5-5", name: "Opus 5.5", alias: "opus", ownEffort: "medium", sessionsOnly: false },
+  { id: "claude-sonnet-5-5", name: "Sonnet 5.5", alias: "sonnet", ownEffort: "high", sessionsOnly: false },
+  { id: "claude-haiku-5-5", name: "Haiku 5.5", alias: "haiku", ownEffort: "medium", sessionsOnly: false },
+  { id: "claude-fable-5-2", name: "Fable 5.2", alias: "fable", ownEffort: "high", sessionsOnly: true },
+];
 
-// "opus", "claude-sonnet-5-5:high", "sonnet:default": a model, and an effort if given.
-export function parseSetting(name: string, text: string, fallbackEffort: Effort = "default"): Setting {
+// What each role is, in the words /parent/writing shows beside it. A session runs on the subscription; an API call is
+// paid from the API.
+export const ROLE_INFO: Readonly<Record<Role, { label: string; line: string; runs: "session" | "api" }>> = {
+  lessons: { label: "Lessons", runs: "session", line: "Picks the day's short lessons, finds a free picture or recording for each, and writes them." },
+  "lesson-check": { label: "Lesson check", runs: "session", line: "A fresh session reads each lesson against its article and pictures, and names anything they do not support." },
+  layers: { label: "Layers", runs: "session", line: "For each tile, writes the four layers a child goes through, each a step deeper." },
+  "layer-check": { label: "Layer check", runs: "session", line: "A fresh session names any fact, date, number or name in the layers that is wrong or made up." },
+  cards: { label: "Cards", runs: "session", line: "For each child and tile, writes that child's four cards at the child's own reading level." },
+  flag: { label: "Item flag", runs: "api", line: "Reads each new picture or recording once, so anything a parent should see first is held for you. Paid from the API." },
+  gate: { label: "Gate", runs: "api", line: "Reads every card against your rulebook and the safety floor, and holds back any that break it. Paid from the API." },
+};
+
+export const modelsFor = (role: Role | "check"): readonly Model[] => (role !== "check" && ROLE_INFO[role].runs === "api" ? MODELS.filter((m) => !m.sessionsOnly) : MODELS);
+export const modelName = (id: string) => MODELS.find((m) => m.id === id)?.name ?? id;
+
+// The starting values, as author-settings.json had them on 1 Dec 2026 (the proof's fix round): the writers at the API's
+// own calls' models and efforts, the fact-checkers on Sonnet 5.5 at medium (the planted set), flag and gate as the app's.
+export const DAYS_MAX = 14;
+export const AUTHOR_DEFAULTS: { days: number; roles: Record<Role, { model: string; effort: Effort }> } = {
+  days: 1,
+  roles: {
+    lessons: { model: "claude-opus-5-5", effort: "medium" },
+    "lesson-check": { model: "claude-sonnet-5-5", effort: "medium" },
+    layers: { model: "claude-opus-5-5", effort: "medium" },
+    "layer-check": { model: "claude-sonnet-5-5", effort: "medium" },
+    cards: { model: "claude-sonnet-5-5", effort: "high" },
+    flag: { model: "claude-opus-5-5", effort: "medium" },
+    gate: { model: "claude-opus-5-5", effort: "medium" },
+  },
+};
+
+// Where a role's setting came from: the page (a guardian saved it), the starting values (nothing saved yet), or this run.
+export type Source = "page" | "start" | "run";
+export type Settings = { days: number; daysFrom: Source; roles: Record<Role, Setting>; from: Record<Role, Source> };
+export type SavedSettings = { days: number; roles: Record<string, { model?: unknown; effort?: unknown }> } | null;
+
+// Why a model and an effort cannot be a role's, or null. The page saves nothing that this refuses, and the command
+// refuses the same on a run's own change.
+export function settingProblem(role: Role | "check", model: string, effort: string): string | null {
+  const label = role === "check" ? "check" : ROLE_INFO[role].label;
+  if (!modelsFor(role).some((m) => m.id === model)) {
+    const known = MODELS.some((m) => m.id === model);
+    return known
+      ? `${label}: ${modelName(model)} runs only as a session on the subscription, and this role is an API call`
+      : `${label}: "${model}" is not a model offered here (${modelsFor(role).map((m) => m.alias).join(", ")})`;
+  }
+  if (!(EFFORTS as readonly string[]).includes(effort)) return `${label}: effort "${effort}" must be one of ${EFFORTS.join(", ")}`;
+  return null;
+}
+
+// "opus", "claude-sonnet-5-5:high", "fable:default": a model, and an effort if given.
+export function parseSetting(name: Role | "check", text: string, fallbackEffort: Effort = "default"): Setting {
   const [m, e] = text.trim().split(":");
-  const model = ALIASES[m.toLowerCase()] ?? m;
-  if (!/^claude-[a-z0-9-]+$/.test(model)) throw new Error(`${name}: "${m}" is not a model (opus, sonnet, haiku, or a claude-… id)`);
+  const model = MODELS.find((x) => x.alias === m.toLowerCase())?.id ?? m;
   const effort = (e ?? fallbackEffort) as Effort;
-  if (!EFFORTS.includes(effort)) throw new Error(`${name}: effort "${e}" must be one of ${EFFORTS.join(", ")}`);
+  const problem = settingProblem(name, model, effort);
+  if (problem) throw new Error(problem);
   return { name, model, effort };
 }
 
-// The settings file, then the run's own changes. Throws, naming what is wrong, before any session starts.
-export function readSettings(file: unknown, overrides: Partial<Record<Role, string>> = {}, days?: string): Settings {
-  const f = file as { days?: unknown; roles?: Record<string, { model?: unknown; effort?: unknown }> } | null;
-  if (!f || typeof f !== "object" || !f.roles) throw new Error("author-settings.json has no roles");
+const daysProblem = (n: number) => (Number.isInteger(n) && n >= 1 && n <= DAYS_MAX ? null : `days must be a whole number from 1 to ${DAYS_MAX}, not "${n}"`);
+
+// The settings a guardian saved (author_settings), or the starting values, then the run's own changes. A saved role the
+// page could not have saved (a model since removed) throws, naming it, before any session starts.
+export function readSettings(saved: SavedSettings, overrides: Partial<Record<Role, string>> = {}, days?: string): Settings {
   const roles = {} as Record<Role, Setting>;
+  const from = {} as Record<Role, Source>;
   for (const role of ROLES) {
-    const r = f.roles[role];
-    if (!r || typeof r.model !== "string" || typeof r.effort !== "string") throw new Error(`author-settings.json: role "${role}" needs a model and an effort`);
-    const base = parseSetting(role, `${r.model}:${r.effort}`);
-    roles[role] = overrides[role] ? parseSetting(role, overrides[role]!, base.effort) : base;
+    const s = saved?.roles[role];
+    const base = s ? { model: String(s.model), effort: String(s.effort) } : AUTHOR_DEFAULTS.roles[role];
+    const problem = settingProblem(role, base.model, base.effort);
+    if (problem) throw new Error(`The saved settings on /parent/writing: ${problem}. Save the page again.`);
+    roles[role] = overrides[role] ? parseSetting(role, overrides[role]!, base.effort as Effort) : { name: role, model: base.model, effort: base.effort as Effort };
+    from[role] = overrides[role] ? "run" : saved ? "page" : "start";
   }
-  const n = Number(days ?? f.days ?? 1);
-  if (!Number.isInteger(n) || n < 1 || n > 14) throw new Error(`days must be a whole number from 1 to 14, not "${days ?? f.days}"`);
-  return { days: n, roles };
+  const n = Number(days ?? saved?.days ?? AUTHOR_DEFAULTS.days);
+  const bad = daysProblem(n);
+  if (bad) throw new Error(days !== undefined ? `--days: ${bad}` : bad);
+  return { days: n, daysFrom: days !== undefined ? "run" : saved ? "page" : "start", roles, from };
 }
 
-export const settingText = (s: Setting) => `${s.model}${s.effort === "default" ? " at its default effort" : `, effort ${s.effort}`}`;
+// What the page sends, checked: every role a model and an effort it may have, and the days. The problems, in the page's
+// words, or the row to save.
+export function savedFromForm(get: (name: string) => string | null): { problems: string[] } | { days: number; roles: Record<Role, { model: string; effort: Effort }> } {
+  const problems: string[] = [];
+  const roles = {} as Record<Role, { model: string; effort: Effort }>;
+  for (const role of ROLES) {
+    const model = get(`${role}.model`) ?? "";
+    const effort = get(`${role}.effort`) ?? "";
+    const p = settingProblem(role, model, effort);
+    if (p) problems.push(p);
+    else roles[role] = { model, effort: effort as Effort };
+  }
+  const days = Number(get("days"));
+  const bad = daysProblem(days);
+  if (bad) problems.push(`Days a run writes: ${bad}`);
+  return problems.length ? { problems } : { days, roles };
+}
+
+export const effortText = (model: string, effort: Effort) =>
+  effort === "default" ? `its own effort (${MODELS.find((m) => m.id === model)?.ownEffort ?? "the model's default"})` : `effort ${effort}`;
+export const settingText = (s: Pick<Setting, "model" | "effort">) => `${modelName(s.model)}, ${effortText(s.model, s.effort)}`;
+export const SOURCE_TEXT: Readonly<Record<Source, string>> = { page: "the page", start: "the page: starting values, never saved", run: "changed for this run" };
 
 // The days a run writes, from week W's day D, n of them, crossing into the next week after day 7 (Brandon, 1 Dec 2026:
 // "i might want to do more than 7 days of lessons to bank a few extra cards"). `start` is week W's first day.

@@ -1,8 +1,9 @@
-// A Claude session writes the short lessons, the layers and the cards, as a proof (docs/author-proof-slice.md). Test
-// only: there is no :live twin, and the script refuses a live env file. It runs when Brandon runs it, never on a
+// Claude sessions on the family's own subscription write the short lessons, the layers and the cards: proven on test
+// (docs/author-proof-slice.md), then pointed at the boys' Quark (docs/author-live-slice.md). `author:day` writes into
+// test and `author:day:live` into live; the measures' tools run on test only. It runs when Brandon runs it, never on a
 // schedule or a hook (Brandon, 1 Dec 2026).
 //
-//   npm run author:day -- --week 7 --day 1 [--days N] [--start YYYY-MM-DD] [--<role> model[:effort]] [--plan]
+//   npm run author:day[:live] -- [--week N --day D] [--days N] [--start YYYY-MM-DD, test only] [--<role> model[:effort]] [--plan]
 //     For each day: the lessons, their fact-check, the import; each tile's layers, their fact-check; each child's cards
 //     for each tile; the import; the gate. --days crosses into the next week after day 7.
 //   npm run author -- compare --week 6 --day 7 [--<role> model[:effort]]
@@ -12,10 +13,10 @@
 //   npm run author -- pairs --run <compare folder> [--seed n]      Ten blind pairs from a compare run.
 //   npm run author -- planted --set <folder> [--check model[:effort]]      A fact-checker on planted errors.
 //
-// Every role's model and effort (author-settings.json at the root, changed for one run by --<role>) is printed before
+// Every role's model and effort (set on /parent/writing, changed for one run by --<role>) is printed before
 // any session starts (Brandon, 1 Dec 2026: "the # of cards, and the agent model and effort level are controlled by me
 // directly when I use the session to create the cards. this includes all models used"). The roles: lessons,
-// lesson-check, layers, chain-check, cards (Claude Code sessions on the subscription, scripts/author-session.ts) and
+// lesson-check, layers, layer-check, cards (Claude Code sessions on the subscription, scripts/author-session.ts) and
 // flag, gate (API calls). The layers and the cards are separate sessions, one tile and one child-and-tile at a time, as
 // the API's idea and card calls are, each told what that call is told (core/curation/author-system.ts). The sessions
 // touch no database and no key; this script does the import, the item store and the gate. Work folders are outside the
@@ -39,9 +40,11 @@ import {
   readChainCheck,
   readCheck,
   readSettings,
+  ROLE_ALIASES,
   ROLES,
   seeded,
   settingText,
+  SOURCE_TEXT,
   type FoundFile,
   type LessonFile,
   type PairKey,
@@ -62,6 +65,7 @@ import { sourceRef } from "../core/content/sources.ts";
 import { fetchFromSource } from "../core/content/sync.ts";
 import { meteredComplete, type complete, type CompleteOptions } from "../core/model.ts";
 import { makeMeter, runRow, type Meter } from "../core/runs.ts";
+import { readSaved } from "../core/curation/author-db.ts";
 import { runSession, signedIn, type SessionRun } from "./author-session.ts";
 import { announceTarget } from "./target.ts";
 
@@ -74,7 +78,6 @@ const READ_AND_DO = "Read task.md in your working folder and do what it says, as
 const FILE_TOOLS = ["Read", "Write", "Glob", "Grep"];
 
 const target = announceTarget();
-if (target !== "test") throw new Error("A Claude session writes on test only in this job: there is no :live author script.");
 
 const { values: args, positionals } = parseArgs({
   allowPositionals: true,
@@ -89,11 +92,14 @@ const { values: args, positionals } = parseArgs({
     set: { type: "string" },
     seed: { type: "string" },
     check: { type: "string" },
-    ...Object.fromEntries(ROLES.map((r) => [r, { type: "string" as const }])),
+    ...Object.fromEntries([...ROLES, ...Object.keys(ROLE_ALIASES)].map((r) => [r, { type: "string" as const }])),
   },
 });
 const command = positionals[0] ?? "day";
-const ROOT = args.dir!;
+// Live runs only `day`, into the boys' Quark; the measures' tools stay on test (docs/author-live-slice.md, stop 1).
+if (target === "live" && command !== "day") throw new Error(`"${command}" runs on test only: npm run author -- ${command}.`);
+if (target === "live") console.log("THIS WRITES INTO THE BOYS' QUARK, THE LIVE COPY. Nothing reaches them until a guardian taps Looks good.");
+const ROOT = target === "live" ? join(args.dir!, "live") : args.dir!;
 
 const readJson = <T,>(path: string): T | null => {
   try {
@@ -106,20 +112,27 @@ const write = (path: string, text: string) => writeFileSync(path, text.endsWith(
 const stamp = () => new Date().toLocaleString("sv-SE", { timeZone: "Pacific/Honolulu" }).replace(" ", "-").replace(/:/g, "").slice(0, 15);
 const log = (s: string) => console.log(s);
 
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const key = process.env.SUPABASE_SECRET_KEY;
+if (!url || !key) throw new Error(`Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY in ${target === "live" ? ".env.live.local" : ".env.local"}.`);
+const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+
+// What a run does: the settings a guardian saved on /parent/writing for this copy of Quark (or the starting values),
+// then this run's own changes (--<role> model[:effort], --days N).
 const given = args as unknown as Record<string, string | undefined>;
-const overrides = Object.fromEntries(ROLES.filter((r) => given[r]).map((r) => [r, given[r]!])) as Partial<Record<Role, string>>;
-const settings = readSettings(readJson(join(REPO, "author-settings.json")), overrides, args.days);
+const overrides: Partial<Record<Role, string>> = {};
+for (const r of ROLES) if (given[r]) overrides[r] = given[r];
+for (const [alias, r] of Object.entries(ROLE_ALIASES)) if (given[alias] && !overrides[r]) overrides[r] = given[alias];
+const families = (await db.from("families").select("id")).data ?? [];
+if (families.length !== 1) throw new Error(`Expected one family, found ${families.length}.`);
+const FAMILY = families[0].id as string;
+const settings = readSettings(await readSaved(db, FAMILY), overrides, args.days);
 const roles = settings.roles;
 
 function printRoles(only?: Role[]) {
-  log("Every model this run uses (author-settings.json, and this run's changes):");
-  for (const role of only ?? ROLES) log(`  ${role.padEnd(12)} ${settingText(roles[role])}${overrides[role] ? "   (changed for this run)" : ""}`);
+  log("Every model this run uses, and where each was set:");
+  for (const role of only ?? ROLES) log(`  ${role.padEnd(12)} ${settingText(roles[role]).padEnd(34)} (${SOURCE_TEXT[settings.from[role]]})`);
 }
-
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.SUPABASE_SECRET_KEY;
-if (!url || !key) throw new Error("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY in .env.local.");
-const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 
 // An API role's calls: on its own model and effort, counted on its own meter.
 function roleComplete(s: Setting, meter: Meter): typeof complete {
@@ -412,7 +425,7 @@ async function layersStage(r: Run, input: DayInput, label: string): Promise<{ ch
       mkdirSync(cdir, { recursive: true });
       for (const slot of toCheck) write(join(cdir, `chain-${slot}.md`), chainText(slot, topics.get(slot)!, chains.get(slot)!, input.articles.get(slot)));
       write(join(cdir, "task.md"), ["# Idea chains to check", "", ...toCheck.map((s) => `- chain-${s}.md (an idea chain): write check-${s}.json`)].join("\n"));
-      await session(r, { label: `${label}-check-layers-${round}`, cwd: cdir, logDir: join(r.folder, "sessions"), system: sessionSystem("check"), prompt: READ_AND_DO, setting: roles["chain-check"], tools: FILE_TOOLS });
+      await session(r, { label: `${label}-check-layers-${round}`, cwd: cdir, logDir: join(r.folder, "sessions"), system: sessionSystem("check"), prompt: READ_AND_DO, setting: roles["layer-check"], tools: FILE_TOOLS });
       for (const slot of toCheck) {
         const c = readChainCheck(readJson(join(cdir, `check-${slot}.json`)));
         if (!c) notes.push(`round ${round}: the checker wrote no verdict on the ${slot} chain`);
@@ -536,11 +549,11 @@ async function dayCommand() {
   if (first.existing?.week_start && args.start && first.existing.week_start !== args.start) throw new Error(`Week ${week} already starts ${first.existing.week_start}.`);
   const plan = daysToWrite(week, day, first.start, settings.days);
   const kids = first.children;
-  log(`This run writes ${plan.length} day${plan.length === 1 ? "" : "s"}: ${plan.map((d) => `week ${d.week} day ${d.day} (${addDays(d.start, d.day - 1)})`).join(", ")}.`);
-  log(`Each day: ${first.plan.slots.length} tiles (${first.plan.slots.join(", ")}), so ${plan.length * first.plan.slots.length} lessons and ${plan.length * first.plan.slots.length * kids.length * 4} cards for ${kids.length} children (${kids.map((k) => `${k.nickname}, age ${k.age}`).join("; ")}).`);
+  log(`This run writes ${plan.length} day${plan.length === 1 ? "" : "s"} (${SOURCE_TEXT[settings.daysFrom]}): ${plan.map((d) => `week ${d.week} day ${d.day} (${addDays(d.start, d.day - 1)})`).join(", ")}.`);
+  log(`Each day: ${first.plan.slots.length} tiles (${first.plan.slots.join(", ")}), so ${plan.length * first.plan.slots.length} lessons and ${plan.length * first.plan.slots.length * kids.length * 4} cards for ${kids.length} children.`);
   printRoles();
-  if (args.plan) return log("--plan: no session started, nothing written, nothing spent.");
   account();
+  if (args.plan) return log("--plan: no session started, nothing written, nothing spent.");
   const r = newRun(`week${week}-day${day}${plan.length > 1 ? `-${plan.length}days` : ""}`);
   try {
     for (const d of plan) {
@@ -612,7 +625,7 @@ async function compareCommand() {
     topics.set(row.slot, t);
   }
   log(`Week ${week}, day ${day} (${date}): ${[...topics].map(([s, t]) => `${s} "${t.title}"`).join("; ")}.`);
-  printRoles(["layers", "chain-check", "cards", "gate"]);
+  printRoles(["layers", "layer-check", "cards", "gate"]);
   account();
   const r = newRun(`compare-week${week}-day${day}`);
   try {
@@ -671,7 +684,7 @@ async function checkApiCommand() {
   const p = await prepareWeek(db, { week });
   if (!p.existing) throw new Error(`Week ${week} is not built.`);
   const rows = (await db.from("ideas").select("slot, topic_id, layer, title, statement, question, answer_key, content_item_id").eq("theme_id", p.existing.id).eq("day", day).order("layer")).data as { slot: DaySlot; topic_id: string; layer: number; title: string; statement: string; question: string; answer_key: { accept: string[]; rubric: string }; content_item_id: string | null }[];
-  printRoles(["chain-check"]);
+  printRoles(["layer-check"]);
   account();
   const r = newRun(`check-api-week${week}-day${day}`);
   const cdir = join(r.folder, "check");
@@ -685,7 +698,7 @@ async function checkApiCommand() {
   }
   write(join(cdir, "task.md"), ["# Idea chains to check", "", ...slots.map((s) => `- chain-${s}.md (an idea chain): write check-${s}.json`)].join("\n"));
   try {
-    await session(r, { label: "check-api", cwd: cdir, logDir: join(r.folder, "sessions"), system: sessionSystem("check"), prompt: READ_AND_DO, setting: roles["chain-check"], tools: FILE_TOOLS });
+    await session(r, { label: "check-api", cwd: cdir, logDir: join(r.folder, "sessions"), system: sessionSystem("check"), prompt: READ_AND_DO, setting: roles["layer-check"], tools: FILE_TOOLS });
     const named = Object.fromEntries(slots.map((s) => [s, readChainCheck(readJson(join(cdir, `check-${s}.json`)))?.unsupported ?? null]));
     r.day = { named };
     for (const [s, list] of Object.entries(named)) log(`  ${s}: ${list === null ? "no verdict" : list.length ? `${list.length} named: ${list.map((u) => `layer ${u.layer}: ${u.claim}`).join("; ")}` : "clean"}`);

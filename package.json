@@ -30,6 +30,7 @@
     "lessons:write:live": "node --env-file=.env.live.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/lessons-write.mts",
     "author": "node --env-file=.env.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/author.mts",
     "author:day": "node --env-file=.env.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/author.mts day",
+    "author:day:live": "node --env-file=.env.live.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/author.mts day",
     "gate": "node --env-file=.env.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/gate.mts",
     "gate:live": "node --env-file=.env.live.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/gate.mts",
     "cron:week": "node --env-file=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/cron.mts --route week",

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { cardProblemsText, cardsFrom, chainFrom, daysToWrite, ideaProblems, lessonProblems, lessonVerdict, parseSetting, pickPairs, readCheck, readSettings, ROLES, seeded, settingText, type FoundFile, type PairKey } from "./author";
+import { AUTHOR_DEFAULTS, cardProblemsText, cardsFrom, chainFrom, daysToWrite, ideaProblems, lessonProblems, lessonVerdict, modelsFor, parseSetting, pickPairs, readCheck, readSettings, ROLE_INFO, ROLES, savedFromForm, seeded, settingText, type FoundFile, type PairKey } from "./author";
 import { sessionSystem } from "./author-system";
 import { cardHead, cardPrompt, type CardContext } from "./cards";
 import { lessonIdeasData, lessonTileData, usedData } from "./lessons-job";
@@ -92,28 +92,68 @@ describe("one copy of every rule", () => {
   });
 });
 
-describe("every model a run uses, set by Brandon (1 Dec 2026)", () => {
-  const file = JSON.parse(readFileSync(new URL("../../author-settings.json", import.meta.url), "utf8"));
-
-  it("keeps every role's default in one settings file: the layers on Opus 5.5 and the cards on Sonnet 5.5, each at the API's own default", () => {
-    const s = readSettings(file);
+describe("every model a run uses, set on /parent/writing (1 Dec 2026)", () => {
+  it("starts from the proof's values when nothing is saved: the layers on Opus 5.5 and the cards on Sonnet 5.5, each at the API's own default", () => {
+    const s = readSettings(null);
     expect(Object.keys(s.roles)).toEqual([...ROLES]);
     expect(s.roles.layers).toEqual({ name: "layers", model: "claude-opus-5-5", effort: "medium" }); // Opus 5.5's API default
     expect(s.roles.cards).toEqual({ name: "cards", model: "claude-sonnet-5-5", effort: "high" }); // Sonnet 5.5's API default
     expect(s.roles["lesson-check"]).toEqual({ name: "lesson-check", model: "claude-sonnet-5-5", effort: "medium" }); // the planted set's choice
     expect(s.days).toBe(1);
+    expect(Object.values(s.from).every((f) => f === "start")).toBe(true);
+    expect(s.daysFrom).toBe("start");
+    expect(AUTHOR_DEFAULTS.roles["layer-check"]).toEqual({ model: "claude-sonnet-5-5", effort: "medium" });
   });
 
-  it("takes a run's own change to any role and its number of days, and refuses a model or an effort it does not know", () => {
-    const s = readSettings(file, { cards: "opus:max", gate: "sonnet" }, "3");
-    expect(s.roles.cards).toEqual({ name: "cards", model: "claude-opus-5-5", effort: "max" });
-    expect(s.roles.gate).toEqual({ name: "gate", model: "claude-sonnet-5-5", effort: "medium" }); // the file's effort kept
-    expect(s.days).toBe(3);
+  it("reads what a guardian saved, marks it as the page's, and takes a run's own change to any role and its days", () => {
+    const saved = { days: 5, roles: { ...AUTHOR_DEFAULTS.roles, cards: { model: "claude-fable-5-2", effort: "high" }, gate: { model: "claude-haiku-5-5", effort: "low" } } };
+    const s = readSettings(saved);
+    expect(s.roles.cards).toEqual({ name: "cards", model: "claude-fable-5-2", effort: "high" });
+    expect(s.days).toBe(5);
+    expect(s.from.cards).toBe("page");
+    expect(s.daysFrom).toBe("page");
+    const r = readSettings(saved, { cards: "opus:max", gate: "sonnet" }, "3");
+    expect(r.roles.cards).toEqual({ name: "cards", model: "claude-opus-5-5", effort: "max" });
+    expect(r.roles.gate).toEqual({ name: "gate", model: "claude-sonnet-5-5", effort: "low" }); // the saved effort kept
+    expect(r.from.gate).toBe("run");
+    expect(r.from.layers).toBe("page");
+    expect([r.days, r.daysFrom]).toEqual([3, "run"]);
+  });
+
+  it("offers Fable 5.2 to the five sessions and never to the two API calls (Brandon, 1 Dec 2026, at go)", () => {
+    for (const role of ROLES) {
+      const ids = modelsFor(role).map((m) => m.id);
+      expect(ids.includes("claude-fable-5-2"), role).toBe(ROLE_INFO[role].runs === "session");
+      expect(ids).toEqual(expect.arrayContaining(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]));
+    }
+    expect(parseSetting("layers", "fable:xhigh")).toEqual({ name: "layers", model: "claude-fable-5-2", effort: "xhigh" });
+    expect(() => parseSetting("gate", "fable")).toThrow(/runs only as a session/);
+    expect(() => readSettings({ days: 1, roles: { ...AUTHOR_DEFAULTS.roles, flag: { model: "claude-fable-5-2", effort: "high" } } })).toThrow(/Item flag: Fable 5.2 runs only as a session.*Save the page again/);
+  });
+
+  it("refuses a model or an effort it does not offer, and days outside 1 to 14, naming each", () => {
     expect(parseSetting("flag", "haiku:default")).toEqual({ name: "flag", model: "claude-haiku-5-5", effort: "default" });
-    expect(() => readSettings(file, { layers: "gpt-5" })).toThrow(/is not a model/);
-    expect(() => readSettings(file, { layers: "opus:huge" })).toThrow(/effort "huge"/);
-    expect(() => readSettings(file, {}, "0")).toThrow(/days must be/);
-    expect(settingText({ name: "x", model: "claude-haiku-5-5", effort: "default" })).toBe("claude-haiku-5-5 at its default effort");
+    expect(() => readSettings(null, { layers: "gpt-5" })).toThrow(/"gpt-5" is not a model offered here/);
+    expect(() => readSettings(null, { layers: "opus:huge" })).toThrow(/effort "huge"/);
+    expect(() => readSettings(null, {}, "0")).toThrow(/--days: days must be/);
+    expect(() => readSettings(null, {}, "15")).toThrow(/from 1 to 14/);
+    expect(settingText({ model: "claude-haiku-5-5", effort: "default" })).toBe("Haiku 5.5, its own effort (medium)");
+    expect(settingText({ model: "claude-fable-5-2", effort: "max" })).toBe("Fable 5.2, effort max");
+  });
+
+  it("checks what the page sends before it is saved", () => {
+    const form = new Map<string, string>([["days", "3"], ...ROLES.flatMap((r) => [[`${r}.model`, AUTHOR_DEFAULTS.roles[r].model], [`${r}.effort`, AUTHOR_DEFAULTS.roles[r].effort]] as [string, string][])]);
+    const ok = savedFromForm((n) => form.get(n) ?? null);
+    expect(ok).toEqual({ days: 3, roles: AUTHOR_DEFAULTS.roles });
+    form.set("gate.model", "claude-fable-5-2");
+    form.set("cards.effort", "loud");
+    form.set("days", "20");
+    const bad = savedFromForm((n) => form.get(n) ?? null);
+    expect("problems" in bad && bad.problems).toEqual([
+      "Cards: effort \"loud\" must be one of default, low, medium, high, xhigh, max",
+      "Gate: Fable 5.2 runs only as a session on the subscription, and this role is an API call",
+      "Days a run writes: days must be a whole number from 1 to 14, not \"20\"",
+    ]);
   });
 
   it("writes the days asked for, crossing into the next week after day 7", () => {
@@ -216,10 +256,13 @@ describe("a session runs on the subscription, with no key and no database", () =
     for (const flag of ["--restricted", "--strict-mcp-config", '"--permission-prompts",\n    "none"', '"--permission-mode",\n    "acceptEdits"']) expect(src).toContain(flag);
     expect(src).not.toMatch(/dangerously|bypassPermissions/);
   });
-  it("has no live twin", () => {
+  it("has one live twin, author:day:live, and the measures' tools stay on test (docs/author-live-slice.md)", () => {
     const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { scripts: Record<string, string> };
-    expect(Object.keys(pkg.scripts).filter((k) => k.startsWith("author"))).toEqual(["author", "author:day"]);
+    expect(Object.keys(pkg.scripts).filter((k) => k.startsWith("author"))).toEqual(["author", "author:day", "author:day:live"]);
     for (const k of ["author", "author:day"]) expect(pkg.scripts[k]).not.toContain(".env.live.local");
+    expect(pkg.scripts["author:day:live"]).toBe(pkg.scripts["author:day"].replace(".env.local", ".env.live.local"));
+    const src = readFileSync(new URL("../../scripts/author.mts", import.meta.url), "utf8");
+    expect(src).toMatch(/target === "live" && command !== "day"/);
   });
 });
 

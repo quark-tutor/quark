@@ -1,0 +1,86 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { AUTHOR_DEFAULTS, DAYS_MAX, EFFORTS, modelsFor, ROLE_INFO, ROLES, settingText, type Effort } from "@/core/curation/author";
+import { readSaved } from "@/core/curation/author-db";
+import { requireGuardian } from "@/lib/guardian";
+import { createClient } from "@/lib/supabase/server";
+import { CopyCommand } from "./copy-command";
+import { WritingForm } from "./writing-form";
+import styles from "./writing.module.css";
+
+export const metadata: Metadata = { title: "Writing the days · Quark" };
+
+// Writing the days on your own Claude (docs/author-live-slice.md): what a run of `npm run author:day[:live]` does,
+// set by any guardian (rule 2), and the command to run it. The command reads these settings from the copy of Quark it
+// is pointed at, every run. The page never shows or stores the Claude account's address. Nothing here reaches a child.
+export default function WritingPage() {
+  return (
+    <main className={styles.page}>
+      <Link href="/parent" className={styles.back}>
+        ← Quark
+      </Link>
+      <h1 className={styles.title}>Writing the days</h1>
+      <p className={styles.muted}>Your own Claude writes the boys&rsquo; days on your subscription. The app writes only what you have not.</p>
+      <Suspense fallback={<p className={styles.muted}>Loading…</p>}>
+        <Writing />
+      </Suspense>
+    </main>
+  );
+}
+
+// The command for the copy this page runs on: Vercel's is live; a laptop's is test unless its env file says live.
+const live = () => !!process.env.VERCEL || process.env.QUARK_TARGET === "live";
+
+async function Writing() {
+  await connection();
+  const guardian = await requireGuardian();
+  if (!guardian) return <p>This account isn&rsquo;t set up as a guardian. Ask whoever runs Quark to add you.</p>;
+
+  const supabase = await createClient();
+  const [saved, guardians] = await Promise.all([readSaved(supabase, guardian.familyId), supabase.from("guardians").select("id, display_name")]);
+  if (guardians.error) throw guardians.error;
+  const nameOf = new Map((guardians.data ?? []).map((g) => [g.id, g.display_name as string]));
+  const timeZone = "Pacific/Honolulu";
+  const when = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+  const rows = ROLES.map((role) => {
+    const s = (saved?.roles[role] as { model?: string; effort?: string } | undefined) ?? AUTHOR_DEFAULTS.roles[role];
+    return {
+      role,
+      ...ROLE_INFO[role],
+      model: String(s.model),
+      effort: String(s.effort),
+      models: modelsFor(role).map((m) => ({ id: m.id, name: m.name, ownEffort: m.ownEffort })),
+    };
+  });
+  const command = live() ? "npm run author:day:live" : "npm run author:day";
+
+  return (
+    <>
+      <section className={styles.section}>
+        <h2>What a run does</h2>
+        <p className={styles.muted}>
+          {saved
+            ? `Last changed by ${nameOf.get(saved.updated_by ?? "") ?? "a guardian"} on ${when(saved.updated_at)}.`
+            : "Never changed: these are the starting values."}{" "}
+          A run reads these every time. A run&rsquo;s own changes on the command line count for that run only.
+        </p>
+        <WritingForm days={saved?.days ?? AUTHOR_DEFAULTS.days} daysMax={DAYS_MAX} rows={rows} efforts={[...EFFORTS]} />
+      </section>
+
+      <section className={styles.section}>
+        <h2>To run it</h2>
+        <p>In PowerShell or Claude Code, in the quark folder. First, to see what it would do, writing nothing:</p>
+        <CopyCommand command={`${command} -- --plan`} />
+        <p>Then, to write:</p>
+        <CopyCommand command={command} />
+        <p className={styles.muted}>
+          For one run only, add your changes after <code>--</code>: <code>--days 3</code> writes three days, and{" "}
+          <code>--cards sonnet:max</code> changes one role (now: {settingText({ model: rows.find((r) => r.role === "cards")!.model, effort: rows.find((r) => r.role === "cards")!.effort as Effort })}).
+        </p>
+      </section>
+    </>
+  );
+}
