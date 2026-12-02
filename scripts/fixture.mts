@@ -713,19 +713,20 @@ if (command === "show") {
   const kids = (must(await db.from("children").select("id").eq("family_id", familyId).order("birth_month"), "children") as { id: string }[]).map((k) => k.id);
   if (kids.length !== 2) throw new Error(`Expected two children on test, found ${kids.length}.`);
   const live = (must(await db.from("themes").select("plan_week, status").eq("family_id", familyId).eq("status", "live"), "themes") as { plan_week: number }[]).map((x) => x.plan_week);
-  // Each case: a child, a day of week 6, the nth chain of that child's day with four layers, and what is planted.
-  type Plant = { child: number; day: string; nth: number; plant: (hints: number) => { layer: number; verdict: string | null; correct: boolean | null }[]; expect: string[]; what: string };
+  // Each case: a child, and what is planted on his next chain of week 6 with four layers passed, from 7 to 11 Dec.
+  type Plant = { child: number; plant: (hints: number) => { layer: number; verdict: string | null; correct: boolean | null }[]; expect: string[]; what: string };
   const right = (layer: number) => ({ layer, verdict: "right", correct: true });
   const nope = (layer: number) => ({ layer, verdict: "not_yet", correct: false });
   const CASES: Plant[] = [
-    { child: 1, day: "2026-12-07", nth: 0, what: "right at the first try to layer 4", plant: () => [1, 2, 3, 4].map(right), expect: ["first_try", "first_try", "first_try", "first_try"] },
-    { child: 1, day: "2026-12-07", nth: 1, what: "hints then right; an answer to the hint", plant: () => [nope(1), { layer: 1, verdict: "close", correct: false }, right(1), nope(2), { layer: 2, verdict: "hint", correct: false }, right(2)], expect: ["right_later", "right_later", "not_answered", "not_reached"] },
-    { child: 2, day: "2026-12-07", nth: 0, what: "the hints run out and he is sent to a person", plant: (h) => Array.from({ length: h + 1 }, () => nope(1)), expect: ["handed_off", "not_reached", "not_reached", "not_reached"] },
-    { child: 1, day: "2026-12-08", nth: 0, what: "an open question answered at layer 4", plant: () => [right(1), right(2), right(3), { layer: 4, verdict: null, correct: null }], expect: ["first_try", "first_try", "first_try", "open"] },
-    { child: 2, day: "2026-12-08", nth: 0, what: "no verdict, as before 1 Nov", plant: () => [{ layer: 1, verdict: null, correct: false }, { layer: 1, verdict: null, correct: true }], expect: ["right_later", "not_answered", "not_reached", "not_reached"] },
-    { child: 2, day: "2026-12-08", nth: 1, what: "left after one guess", plant: () => [nope(1)], expect: ["left", "not_reached", "not_reached", "not_reached"] },
+    { child: 1, what: "right at the first try to layer 4", plant: () => [1, 2, 3, 4].map(right), expect: ["first_try", "first_try", "first_try", "first_try"] },
+    { child: 1, what: "hints then right; an answer to the hint", plant: () => [nope(1), { layer: 1, verdict: "close", correct: false }, right(1), nope(2), { layer: 2, verdict: "hint", correct: false }, right(2)], expect: ["right_later", "right_later", "not_answered", "not_reached"] },
+    { child: 2, what: "the hints run out and he is sent to a person", plant: (h) => Array.from({ length: h + 1 }, () => nope(1)), expect: ["handed_off", "not_reached", "not_reached", "not_reached"] },
+    { child: 1, what: "an open question answered at layer 4", plant: () => [right(1), right(2), right(3), { layer: 4, verdict: null, correct: null }], expect: ["first_try", "first_try", "first_try", "open"] },
+    { child: 2, what: "no verdict, as before 1 Nov", plant: () => [{ layer: 1, verdict: null, correct: false }, { layer: 1, verdict: null, correct: true }], expect: ["right_later", "not_answered", "not_reached", "not_reached"] },
+    { child: 2, what: "left after one guess", plant: () => [nope(1)], expect: ["left", "not_reached", "not_reached", "not_reached"] },
   ];
-  const VISIT_ONLY = { child: 2, day: "2026-12-09" }; // his wall opened, nothing answered
+  const VISIT_ONLY = { child: 2, day: "2026-12-12" }; // his wall opened, nothing answered
+  const NO_VISIT = { child: 1, day: "2026-12-13" }; // nothing at all
   const proofPath = "C:/Users/BrandonReisen/quark-author/record/test/proof.json";
 
   if (arg === "check") {
@@ -745,10 +746,10 @@ if (command === "show") {
     const visitOk = visit.length > 0 && visit.every((x) => !x.answered && x.wallOpened && x.cannotTell.some((s) => /Quark cannot tell/.test(s)));
     if (!visitOk) failed += 1;
     console.log(`${visitOk ? "pass" : "FAIL"}  child ${proof.visit.child} ${proof.visit.day}: his wall opened and nothing answered; ${visit.length} lessons, each "not answered; whether he opened this card, Quark cannot tell".`);
-    const noVisit = (facts.get(kids[0]) ?? []).filter((x) => x.day === "2026-12-10");
+    const noVisit = (facts.get(kids[NO_VISIT.child - 1]) ?? []).filter((x) => x.day === NO_VISIT.day);
     const noVisitOk = noVisit.length > 0 && noVisit.every((x) => !x.answered && !x.wallOpened);
     if (!noVisitOk) failed += 1;
-    console.log(`${noVisitOk ? "pass" : "FAIL"}  child 1 2026-12-10: no visit; ${noVisit.length} lessons, each "not answered; his wall was not opened that day".`);
+    console.log(`${noVisitOk ? "pass" : "FAIL"}  child ${NO_VISIT.child} ${NO_VISIT.day}: no visit; ${noVisit.length} lessons, each "not answered; his wall was not opened that day".`);
     const after = [...facts.values()].flat().filter((x) => x.day > UNTIL).length;
     if (after) failed += 1;
     console.log(`${after ? "FAIL" : "pass"}  no lesson after ${UNTIL} is had: ${after}.`);
@@ -757,7 +758,7 @@ if (command === "show") {
   }
 
   console.log(`About to set week 6 (starting ${t.week_start}, status ${t.status}) live on test, delete every answer and every planted visit on its cards, and plant ${CASES.length} cases of invented answers and one visit with no answer. Weeks live on test now: ${live.join(", ") || "none"}.`);
-  const cards = must(await db.from("cards").select("id, child_id, day, slot, layer, policy, body, questions(id)").eq("theme_id", t.id).order("day").order("slot").order("layer"), "cards") as {
+  const cards = must(await db.from("cards").select("id, child_id, day, slot, layer, policy, body, questions(id), ideas(plan_topics(key, subject))").eq("theme_id", t.id).order("day").order("slot").order("layer"), "cards") as unknown as {
     id: string;
     child_id: string;
     day: string;
@@ -766,6 +767,7 @@ if (command === "show") {
     policy: string;
     body: { hints: string[] };
     questions: { id: string }[];
+    ideas: { plan_topics: { key: string; subject: string } | null } | null;
   }[];
   const qs = cards.flatMap((c) => c.questions.map((q) => q.id));
   for (let i = 0; i < qs.length; i += 100) must(await db.from("attempts").delete().in("question_id", qs.slice(i, i + 100)).select("id"), "attempts");
@@ -785,12 +787,17 @@ if (command === "show") {
   const planted: { child: number; day: string; slot: string; what: string; expect: string[] }[] = [];
   const sessions = new Map<string, string>();
   let n = 0;
+  // Each child's whole chains from 7 to 11 Dec, in order; a case takes the next one, and a chain whose first layer has
+  // fewer than two hints is passed over, so "hints then right" stays a case of its own.
+  const POOL_DAYS = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"];
+  const pools = kids.map((k) => POOL_DAYS.flatMap((d) => chainsOf(k, d)).filter((ch) => ch.every((x) => x.body.hints.length >= 2) && ch[0].ideas?.plan_topics?.subject !== "math"));
   for (const c of CASES) {
     const child = kids[c.child - 1];
-    const chain = chainsOf(child, c.day)[c.nth];
-    if (!chain) throw new Error(`Child ${c.child} has no ${c.nth + 1}th whole chain on ${c.day}.`);
-    const sk = `${c.child}:${c.day}`;
-    if (!sessions.has(sk)) sessions.set(sk, await session(child, c.day));
+    const chain = pools[c.child - 1].shift();
+    if (!chain) throw new Error(`Child ${c.child} has no whole chain left from 7 to 11 Dec.`);
+    const day = chain[0].day;
+    const sk = `${c.child}:${day}`;
+    if (!sessions.has(sk)) sessions.set(sk, await session(child, day));
     const hintsSeen = new Map<number, number>();
     const rows = c.plant(chain[0].body.hints.length).map((p) => {
       const card = chain[p.layer - 1];
@@ -810,12 +817,12 @@ if (command === "show") {
         reasoning: p.verdict ? "An invented answer for the record's proof." : null,
         hints_used: Math.min(before, card.body.hints.length),
         seconds: 5 + (n % 20),
-        created_at: `${c.day}T22:${String(n % 60).padStart(2, "0")}:00Z`,
+        created_at: `${day}T22:${String(n % 60).padStart(2, "0")}:00Z`,
       };
     });
     must(await db.from("attempts").insert(rows).select("id"), "attempts");
-    planted.push({ child: c.child, day: c.day, slot: chain[0].slot, what: c.what, expect: c.expect });
-    console.log(`  child ${c.child} ${c.day} ${chain[0].slot}: ${c.what} (${rows.length} answers)`);
+    planted.push({ child: c.child, day, slot: chain[0].slot, what: c.what, expect: c.expect });
+    console.log(`  child ${c.child} ${day} ${chain[0].slot} ${chain[0].ideas?.plan_topics?.key ?? "?"}: ${c.what} (${rows.length} answers)`);
   }
   await session(kids[VISIT_ONLY.child - 1], VISIT_ONLY.day);
   console.log(`  child ${VISIT_ONLY.child} ${VISIT_ONLY.day}: his wall opened, nothing answered`);

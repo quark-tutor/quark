@@ -200,7 +200,7 @@ export function recordFacts(rows: RecordRows, today: string): Map<string, Lesson
     const answered = atts.length > 0;
     const wallOpened = answered || visits.has(`${childId}:${day}`);
     const deepest = Math.max(0, ...layers.filter((l) => l.guesses.length).map((l) => l.layer));
-    const noVerdict = atts.some((a) => !a.verdict);
+    const noVerdict = atts.some((a) => !a.verdict && a.correct !== null); // an open question's answer has none by design
     const cannotTell: string[] = [];
     if (!answered && wallOpened) cannotTell.push("His wall was opened that day; whether he opened this card, Quark cannot tell.");
     if (layers.some((l) => l.outcome === "handed_off" || l.outcome === "open")) cannotTell.push("What the person he was sent to said with him.");
@@ -289,4 +289,12 @@ export function lessonLine(f: LessonFact): string {
   if (firsts) parts.push(`${firsts} right at the first try`);
   if (end) parts.push(`layer ${end.layer}: ${outcomeText(end)}`);
   return `${parts.join("; ")}.`;
+}
+
+// A lesson's one-line summary: the first sentence of its plan summary, which may run to a paragraph.
+export function firstSentence(text: string | null, max = 220): string | null {
+  if (!text) return null;
+  const m = /^[\s\S]+?[.!?](?=\s+[A-Z“"(]|\s*$)/.exec(text.trim());
+  const s = (m ? m[0] : text.trim()).replace(/\s+/g, " ");
+  return s.length > max ? `${s.slice(0, max - 1).replace(/\s+\S*$/, "")}…` : s;
 }

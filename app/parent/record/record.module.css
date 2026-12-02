@@ -1,0 +1,175 @@
+/* /parent/record: each child's account, what he has had by the agenda, and each lesson with what he did and said. */
+
+.page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 16px 64px;
+}
+
+.back {
+  color: var(--muted);
+}
+
+.title {
+  margin: 12px 0 4px;
+  font-size: 1.75rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.test {
+  font-size: 0.85rem;
+  padding: 4px 10px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  display: inline-block;
+}
+
+.counts {
+  margin: 8px 0 0;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 4px;
+}
+
+.tab,
+.tabOn {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  text-decoration: none;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.tabOn {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.section {
+  margin-top: 24px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.section h2 {
+  font-size: 1.15rem;
+}
+
+.heading h3,
+.domain h3 {
+  font-size: 1rem;
+  margin: 14px 0 4px;
+}
+
+.lines {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.lines li {
+  margin: 4px 0;
+}
+
+.refs {
+  font-size: 0.85rem;
+}
+
+.entries {
+  margin: 4px 0;
+  padding-left: 20px;
+  font-size: 0.92rem;
+}
+
+.rest {
+  margin: 6px 0;
+  font-size: 0.9rem;
+}
+
+.rest summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.week {
+  font-size: 1rem;
+  margin: 18px 0 6px;
+}
+
+.lesson {
+  padding: 12px 14px;
+  margin: 10px 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  scroll-margin-top: 16px;
+}
+
+.lesson:target {
+  border-color: var(--accent);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.lessonName {
+  margin: 0 0 4px;
+  font-size: 1.02rem;
+}
+
+.summary {
+  margin: 0 0 6px;
+  font-size: 0.92rem;
+}
+
+.tie {
+  margin: 2px 0 6px;
+  font-size: 0.9rem;
+}
+
+.label {
+  font-weight: 700;
+  margin-right: 6px;
+}
+
+.note {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.what {
+  margin: 4px 0;
+  font-weight: 600;
+}
+
+.layers {
+  margin: 4px 0;
+  padding-left: 20px;
+  font-size: 0.95rem;
+}
+
+.layers > li {
+  margin: 6px 0;
+}
+
+.outcome {
+  font-style: italic;
+}
+
+.guesses {
+  margin: 2px 0;
+  padding-left: 18px;
+}
+
+.cannot {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}

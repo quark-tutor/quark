@@ -3,7 +3,7 @@
 // is "child 1 (the older)" or "child 2 (the younger)", and every family name is taken out, as in what the sessions saw.
 
 import { SECTIONS, coverageText, type AccountLine, type Coverage } from "../core/record/account.ts";
-import { CANNOT_TELL, lessonLine, outcomeText, VERDICT_TEXT, type LessonFact } from "../core/record/facts.ts";
+import { CANNOT_TELL, firstSentence, lessonLine, outcomeText, VERDICT_TEXT, type LessonFact } from "../core/record/facts.ts";
 import { takeOutNames } from "../core/record/names.ts";
 import type { KeptTie } from "../core/record/ties.ts";
 
@@ -39,7 +39,7 @@ export function recordHtml(o: {
   const lesson = (c: FileChild, f: LessonFact) => `
     <article id="${anchor(c.n, f.lesson)}" class="lesson">
       <h4>${esc(f.day)} · ${esc(f.slot)} · ${out(f.title)} <span class="muted">${esc(f.lesson)}</span></h4>
-      ${f.summary ? `<p class="muted">${out(f.summary)}</p>` : ""}
+      ${f.summary ? `<p class="muted">${out(firstSentence(f.summary)!)}</p>` : ""}
       ${tieHtml(f.lesson)}
       <p><b>${esc(lessonLine(f))}</b></p>
       ${f.answered ? `<ol class="layers">${f.layers

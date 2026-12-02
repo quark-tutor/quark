@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { accountFacts, accountProblems, coverage, keepAccount, parseAccount, parseAccountCheck, type AccountLine } from "./account.ts";
-import { bandOf, lessonLine, lessonOf, liveFrom, outcomeText, recordFacts, type AttemptFull, type CardRow, type RecordRows, type TopicRow } from "./facts.ts";
+import { bandOf, firstSentence, lessonLine, lessonOf, liveFrom, outcomeText, recordFacts, type AttemptFull, type CardRow, type RecordRows, type TopicRow } from "./facts.ts";
 import { nameIn, nameWords, takeOutNames } from "./names.ts";
 import { keepTies, parseTieCheck, parseTies, tieProblems, PLANTED_LESSON, batches } from "./ties.ts";
 
@@ -316,5 +316,13 @@ describe("the account", () => {
     expect(cov.untied).toBe(1);
     expect(cov.domains.find((d) => d.domain === "science")!.grades).toEqual([{ grade: 3, touched: 1, of: 2, lessons: 1 }]);
     expect(cov.domains.find((d) => d.domain === "music")!.grades).toEqual([{ grade: 2, touched: 0, of: 1, lessons: 0 }]);
+  });
+});
+
+describe("the one-line summary", () => {
+  it("is the summary's first sentence", () => {
+    expect(firstSentence("Cassini heard Jupiter. Its radio picked up waves.")).toBe("Cassini heard Jupiter.");
+    expect(firstSentence("About 3.5 kilohertz, it said. More.")).toBe("About 3.5 kilohertz, it said.");
+    expect(firstSentence(null)).toBeNull();
   });
 });

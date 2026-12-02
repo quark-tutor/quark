@@ -51,7 +51,7 @@ async function ParentHome() {
     .is("rejected_at", null);
   // The Sunday build's own rows (no guardian wrote them): the last nine days is enough to find this Sunday's.
   const since = new Date(Date.now() - 9 * 86_400_000).toISOString();
-  const [family, guardians, kids, devices, answers, content, themes, cron, lessonRows, agenda] = await Promise.all([
+  const [family, guardians, kids, devices, answers, content, themes, cron, lessonRows, agenda, record] = await Promise.all([
     supabase.from("families").select("name, timezone").single(),
     supabase.from("guardians").select("id, display_name").eq("active", true).order("created_at"),
     supabase.from("children").select("id, nickname, birth_month").order("birth_month"),
@@ -68,8 +68,10 @@ async function ParentHome() {
     supabase.from("audit_log").select("id, created_at, target").eq("action", LESSONS_ACTION).gte("created_at", since).order("created_at").returns<CronRow[]>(),
     // The agenda's counts (docs/agenda-slice.md): from the source, the family's own, set aside, marked.
     supabase.from("agenda_entries").select("origin, set_aside_at, marked_at"),
+    // The record (docs/record-slice.md): when its accounts were last written.
+    supabase.from("child_accounts").select("written_at, through").order("written_at", { ascending: false }).limit(1),
   ]);
-  for (const result of [family, guardians, kids, devices, answers, content, themes, cron, lessonRows, agenda]) if (result.error) throw result.error;
+  for (const result of [family, guardians, kids, devices, answers, content, themes, cron, lessonRows, agenda, record]) if (result.error) throw result.error;
 
   const timeZone = family.data?.timezone ?? "Pacific/Honolulu";
   const ready = readyWeek(themes.data ?? [], todayIn(timeZone));
@@ -229,6 +231,17 @@ async function ParentHome() {
         <p className={styles.muted}>{agendaLine(agenda.data ?? [])}</p>
         <p className={styles.row}>
           <Link href="/parent/agenda">Read it and make it yours</Link>
+        </p>
+      </section>
+
+      <section className={styles.section}>
+        <h2>The record</h2>
+        <p className={styles.muted}>
+          What each of the boys has had, what he did with it and what he said, and a short account of each.
+          {record.data?.[0] ? ` Last built ${new Date(record.data[0].written_at).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone })}, through ${new Date(`${record.data[0].through}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })}.` : " Not built yet."}
+        </p>
+        <p className={styles.row}>
+          <Link href="/parent/record">Read it</Link>
         </p>
       </section>
 
