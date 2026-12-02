@@ -17,6 +17,9 @@ import { checkCards, cleanCards, type CardBody, type RawCards } from "./cards.ts
 import { firstLayerProblem, parseIdeas, type RawIdeas } from "./ideas.ts";
 import type { Check } from "./lessons.ts";
 import type { IdeaLayer, OfferedItem } from "./types.ts";
+import { tileWhole, type TileCount } from "./cron.ts";
+import { addDays } from "./week.ts";
+import { dayWords, type WeekView } from "./writing.ts";
 
 // --- The sessions ---
 
@@ -168,6 +171,67 @@ export function daysToWrite(week: number, day: number, start: string, n: number)
   }
   return out;
 }
+
+// --- What a run writes, and what it leaves (docs/author-live-slice.md, items 4 and 5; stop 1, 4 and 5) ---
+
+// A tile on a day: kept (whole: its four layers and each child's four cards), written whole (no lesson yet: the lesson,
+// its layers and cards), written from its lesson (a lesson, whoever wrote it, and nothing built), or written again
+// (something there, not all: cleared, then written from its lesson, or whole if it has none).
+export type TileAction = "keep" | "write" | "from-lesson" | "rewrite";
+export function tilePlan(slots: readonly DaySlot[], tiles: Partial<Record<DaySlot, TileCount>> | undefined, gaps: ReadonlySet<DaySlot>, childIds: string[]): { slot: DaySlot; action: TileAction }[] {
+  return slots.map((slot) => {
+    const t = tiles?.[slot];
+    if (tileWhole(t, childIds)) return { slot, action: "keep" as const };
+    const any = !!t && t.ideas + Object.values(t.cards).reduce((a, b) => a + b, 0) > 0;
+    return { slot, action: any ? ("rewrite" as const) : gaps.has(slot) ? ("write" as const) : ("from-lesson" as const) };
+  });
+}
+export const TILE_WORDS: Readonly<Record<TileAction, string>> = {
+  keep: "kept, already written",
+  write: "its lesson, layers and cards written",
+  "from-lesson": "its lesson kept; layers and cards written from it",
+  rewrite: "half there: cleared, then written again",
+};
+
+type WeekLike = Pick<WeekView, "week" | "start" | "status" | "days">;
+const begun = (w: WeekLike, today: string) => w.start <= today;
+const closed = (w: WeekLike) => w.status === "live" || w.status === "done";
+
+// Where a run starts with no --week and --day: the first day not written, in the first week not begun that is not live.
+export function firstOpenDay(weeks: WeekLike[], today: string): { week: number; day: number; start: string } | null {
+  for (const w of weeks) {
+    if (begun(w, today) || closed(w)) continue;
+    const i = w.days.findIndex((s) => s !== "written");
+    if (i >= 0) return { week: w.week, day: i + 1, start: w.start };
+  }
+  return null;
+}
+
+// Why a run may not start at week W's day D, or null. A week that has begun, or is live or done, is never written; and
+// the days are written in order, from the first week not begun, because a tile's next lesson lands on its earliest open
+// day (stop 1, 4).
+export function startProblem(weeks: WeekLike[], today: string, at: { week: number; day: number }): string | null {
+  const w = weeks.find((x) => x.week === at.week);
+  if (!w) return `Week ${at.week} is not one this copy of Quark can write: the next week not begun is ${weeks.find((x) => !begun(x, today))?.week ?? "?"}.`;
+  if (begun(w, today)) return `Week ${w.week} began on ${dayWords(w.start)}: the command writes only weeks that have not begun.`;
+  if (closed(w)) return `Week ${w.week} is live: the command never writes into a week a guardian has tapped.`;
+  for (const x of weeks) {
+    if (begun(x, today) || closed(x) || x.week > at.week) continue;
+    const last = x.week === at.week ? at.day - 1 : 7;
+    const i = x.days.slice(0, last).findIndex((s) => s !== "written");
+    if (i >= 0) {
+      const date = addDays(x.start, i);
+      return `Day ${i + 1} of week ${x.week} (${dayWords(date)}) is not written yet. The days are written in order, because a tile's next lesson lands on its earliest open day. Leave out --week and --day to start there.`;
+    }
+  }
+  return null;
+}
+
+// What a run's API money comes to, about: the gate on every card it writes, and the item flags on its new lessons
+// (measured: the gate $0.024 a card on live, 20 Oct to 30 Nov 2026; item flags $0.05 for four lessons, 1 Dec 2026).
+export const GATE_PER_CARD = 0.024;
+export const FLAGS_PER_LESSON = 0.0125;
+export const apiEstimate = (cards: number, lessons: number) => cards * GATE_PER_CARD + lessons * FLAGS_PER_LESSON;
 
 // --- What a lesson session hands back ---
 

@@ -4,6 +4,9 @@
 //   npm run fixture -- show <week>          what the week holds: status, and per day the ideas, cards and verdicts
 //   npm run fixture -- unpass <week>        set the week's first passed card back to pending, clearing its gate notes
 //   npm run fixture -- delete-week <week>   delete the week's theme with its ideas, cards and questions
+//   npm run fixture -- clear-tile <week> <day> <slot>   delete one tile of one day (its ideas, cards and questions) and
+//                                           keep its lesson, so author:day can be seen to write it from that lesson
+//                                           (docs/author-live-slice.md, a half-built day)
 //   npm run fixture -- audit [n]            the last n audit rows (default 12): when, what, and the target
 //   npm run fixture -- runs [n]             the last n model runs (default 10): how long, and the calls and cost per job
 //   npm run fixture -- speech [n]           the last n calls to Google for the tutor's voice and ears, and the lines stored
@@ -132,6 +135,16 @@ if (command === "show") {
   const { error } = await db.from("themes").delete().eq("id", t.id);
   if (error) throw new Error(`themes: ${error.message}`);
   console.log("Done. Its audit rows and model runs stay.");
+} else if (command === "clear-tile") {
+  const [, , dayText, slot] = process.argv.slice(2);
+  const t = await theme(Number(arg));
+  const day = Number(dayText);
+  if (!Number.isInteger(day) || day < 1 || day > 7 || !slot) throw new Error("npm run fixture -- clear-tile <week> <day> <slot>");
+  const ideas = must(await db.from("ideas").select("id").eq("theme_id", t.id).eq("day", day).eq("slot", slot), "ideas") as { id: string }[];
+  console.log(`About to delete week ${t.plan_week}, day ${day}, ${slot}: ${ideas.length} ideas with their cards and questions. Its lesson stays in plan_topics.`);
+  const { error } = await db.from("ideas").delete().eq("theme_id", t.id).eq("day", day).eq("slot", slot);
+  if (error) throw new Error(`ideas: ${error.message}`);
+  console.log("Done.");
 } else if (command === "runs") {
   // What recent runs spent, read-only: when, how long, and the calls and cost per job. Counts and money only.
   const n = arg ? Number(arg) : 10;

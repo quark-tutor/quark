@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { AUTHOR_DEFAULTS, cardProblemsText, cardsFrom, chainFrom, daysToWrite, ideaProblems, lessonProblems, lessonVerdict, modelsFor, parseSetting, pickPairs, readCheck, readSettings, ROLE_INFO, ROLES, savedFromForm, seeded, settingText, type FoundFile, type PairKey } from "./author";
+import { apiEstimate, firstOpenDay, startProblem, tilePlan, AUTHOR_DEFAULTS, cardProblemsText, cardsFrom, chainFrom, daysToWrite, ideaProblems, lessonProblems, lessonVerdict, modelsFor, parseSetting, pickPairs, readCheck, readSettings, ROLE_INFO, ROLES, savedFromForm, seeded, settingText, type FoundFile, type PairKey } from "./author";
 import { sessionSystem } from "./author-system";
 import { cardHead, cardPrompt, type CardContext } from "./cards";
 import { lessonIdeasData, lessonTileData, usedData } from "./lessons-job";
@@ -273,5 +273,52 @@ describe("the cards are written from the card call's own words", () => {
     expect(src).toContain("ideasPrompt(p.plan, slot, day, [])");
     expect(src).toContain('setting: roles.layers');
     expect(src).toContain('setting: roles.cards');
+  });
+});
+
+describe("what a run writes and where it starts (docs/author-live-slice.md)", () => {
+  const kids = ["c1", "c2"];
+  const whole = { ideas: 4, cards: { c1: 4, c2: 4 }, questions: { c1: 4, c2: 4 } };
+  const half = { ideas: 4, cards: { c1: 4 }, questions: { c1: 4 } };
+  const all = (s: "written" | "partial" | "empty") => Array(7).fill(s) as ("written" | "partial" | "empty")[];
+  const today = "2026-12-01";
+  const w6 = { week: 6, start: "2026-11-30", status: "live" as const, days: all("written") };
+  const w7 = (days = all("empty"), status: "review" | "generating" | "live" | null = null) => ({ week: 7, start: "2026-12-07", status, days });
+  const w8 = { week: 8, start: "2026-12-14", status: null, days: all("empty") };
+
+  it("keeps a whole tile, writes a missing one from its lesson or whole, and writes a half-there tile again", () => {
+    const plan = tilePlan(["look", "wonder", "listen", "then"], { look: whole, listen: half }, new Set(["then"]), kids);
+    expect(plan).toEqual([
+      { slot: "look", action: "keep" },
+      { slot: "wonder", action: "from-lesson" },
+      { slot: "listen", action: "rewrite" },
+      { slot: "then", action: "write" },
+    ]);
+    expect(tilePlan(["look"], undefined, new Set(), kids)).toEqual([{ slot: "look", action: "from-lesson" }]);
+  });
+
+  it("starts at the first day not written in the first week not begun, skipping a live week", () => {
+    expect(firstOpenDay([w6, w7(), w8], today)).toEqual({ week: 7, day: 1, start: "2026-12-07" });
+    expect(firstOpenDay([w6, w7(["written", "written", "partial", "empty", "empty", "empty", "empty"], "generating"), w8], today)).toEqual({ week: 7, day: 3, start: "2026-12-07" });
+    expect(firstOpenDay([w6, w7(all("written"), "review"), w8], today)).toEqual({ week: 8, day: 1, start: "2026-12-14" });
+    expect(firstOpenDay([w6, w7(all("written"), "live"), w8], today)).toEqual({ week: 8, day: 1, start: "2026-12-14" });
+  });
+
+  it("refuses a begun week, a live week, and a start that leaves an earlier day not written", () => {
+    expect(startProblem([w6, w7(), w8], today, { week: 6, day: 3 })).toBe("Week 6 began on Monday 30 November: the command writes only weeks that have not begun.");
+    expect(startProblem([w6, w7(all("written"), "live"), w8], today, { week: 7, day: 1 })).toBe("Week 7 is live: the command never writes into a week a guardian has tapped.");
+    expect(startProblem([w6, w7(), w8], today, { week: 7, day: 2 })).toBe(
+      "Day 1 of week 7 (Monday 7 December) is not written yet. The days are written in order, because a tile's next lesson lands on its earliest open day. Leave out --week and --day to start there.",
+    );
+    expect(startProblem([w6, w7(), w8], today, { week: 8, day: 1 })).toMatch(/^Day 1 of week 7/);
+    expect(startProblem([w6, w7(["written", "written", "empty", "empty", "empty", "empty", "empty"], "generating"), w8], today, { week: 7, day: 3 })).toBeNull();
+    expect(startProblem([w6, w7(), w8], today, { week: 7, day: 1 })).toBeNull();
+    expect(startProblem([w6, w7(all("written"), "review"), w8], today, { week: 7, day: 4 })).toBeNull(); // a written day is left alone by the run
+    expect(startProblem([w6, w7(), w8], today, { week: 12, day: 1 })).toMatch(/^Week 12 is not one this copy of Quark can write/);
+  });
+
+  it("estimates a run's API money: the gate on each card, the item flags on each new lesson", () => {
+    expect(apiEstimate(32, 4)).toBeCloseTo(0.818, 3);
+    expect(apiEstimate(32 * 7, 28)).toBeCloseTo(5.726, 3);
   });
 });

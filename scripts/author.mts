@@ -29,10 +29,13 @@ import { createClient } from "@supabase/supabase-js";
 import type { DaySlot } from "../lib/lenses.ts";
 import { sessionSystem } from "../core/curation/author-system.ts";
 import {
+  apiEstimate,
   cardProblemsText,
   cardsFrom,
   chainFrom,
   daysToWrite,
+  firstOpenDay,
+  GATE_PER_CARD,
   lessonProblems,
   lessonVerdict,
   parseSetting,
@@ -45,6 +48,10 @@ import {
   seeded,
   settingText,
   SOURCE_TEXT,
+  startProblem,
+  TILE_WORDS,
+  tilePlan,
+  type TileAction,
   type FoundFile,
   type LessonFile,
   type PairKey,
@@ -59,13 +66,17 @@ import { nextNeeds, type Draft, type LessonIdea, type Need } from "../core/curat
 import { lessonCheckData, lessonTileData, makeRoundDeps, usedData, type Found } from "../core/curation/lessons-job.ts";
 import type { IdeaChain, IdeaLayer, WeekTopic } from "../core/curation/types.ts";
 import { buildDays, prepareWeek, type Prepared, type Writers } from "../core/curation/week-job.ts";
-import { addDays, childPlan, pool } from "../core/curation/week.ts";
+import { addDays, childPlan, nextMonday, pool } from "../core/curation/week.ts";
 import { retryOnce } from "../core/content/search.ts";
 import { sourceRef } from "../core/content/sources.ts";
 import { fetchFromSource } from "../core/content/sync.ts";
 import { meteredComplete, type complete, type CompleteOptions } from "../core/model.ts";
 import { makeMeter, runRow, type Meter } from "../core/runs.ts";
-import { readSaved } from "../core/curation/author-db.ts";
+import { authorAudit, authorThemes, readSaved } from "../core/curation/author-db.ts";
+import { readDayCounts } from "../core/curation/cron-job.ts";
+import { scrubNames } from "../core/curation/cron.ts";
+import { appWorking, dayWords, momentIn, standingLines } from "../core/curation/writing.ts";
+import { readWeeks, readWriting } from "../core/curation/writing-db.ts";
 import { runSession, signedIn, type SessionRun } from "./author-session.ts";
 import { announceTarget } from "./target.ts";
 
@@ -541,69 +552,208 @@ function finish(r: Run) {
   log(`Record: ${join(r.folder, "run.json")}`);
 }
 
+// The day command (docs/author-live-slice.md): it says what it will do before it does it, writes only what is missing,
+// in order, and leaves the coming week to the app while the app works on it. Its days land in review like the Sunday
+// build's, and a guardian's tap makes a week live (rule 5).
+const closedWeek = (s: string | null) => s === "live" || s === "done";
+const tileList = (tiles: { slot: DaySlot; action: TileAction }[]) => tiles.map((t) => `${t.slot} (${TILE_WORDS[t.action]})`).join("; ");
+const round = (n: number) => Math.round(n * 100) / 100;
+
 async function dayCommand() {
+  const family = (await db.from("families").select("id, timezone").single()).data as { id: string; timezone: string } | null;
+  if (!family) throw new Error("No family on this copy of Quark.");
+  const now = momentIn(family.timezone);
+  if (target === "live" && args.start) throw new Error("--start is for test only: on live, every week has its own dates.");
+  const asked = args.week !== undefined || args.day !== undefined;
   const week = Number(args.week);
   const day = Number(args.day);
-  if (!Number.isInteger(week) || !Number.isInteger(day) || day < 1 || day > 7) throw new Error("npm run author:day -- --week 7 --day 1 [--days N] [--start YYYY-MM-DD]");
-  const first = await prepareWeek(db, { week, start: args.start });
-  if (first.existing?.week_start && args.start && first.existing.week_start !== args.start) throw new Error(`Week ${week} already starts ${first.existing.week_start}.`);
-  const plan = daysToWrite(week, day, first.start, settings.days);
-  const kids = first.children;
-  log(`This run writes ${plan.length} day${plan.length === 1 ? "" : "s"} (${SOURCE_TEXT[settings.daysFrom]}): ${plan.map((d) => `week ${d.week} day ${d.day} (${addDays(d.start, d.day - 1)})`).join(", ")}.`);
-  log(`Each day: ${first.plan.slots.length} tiles (${first.plan.slots.join(", ")}), so ${plan.length * first.plan.slots.length} lessons and ${plan.length * first.plan.slots.length * kids.length * 4} cards for ${kids.length} children.`);
+  if (asked && (!Number.isInteger(week) || !Number.isInteger(day) || day < 1 || day > 7)) throw new Error("Give --week N and --day D together (D from 1 to 7), or neither to start at the first day not written.");
+
+  const time = `${Math.floor(now.minutes / 60) % 12 || 12}:${String(now.minutes % 60).padStart(2, "0")} ${now.minutes < 720 ? "am" : "pm"}`;
+  log(`Today: ${dayWords(now.date)}, ${time} (${family.timezone}).`);
+  const standing = standingLines(await readWriting(db, family));
+  log("Where the writing stands:");
+  for (const line of [standing.ahead, standing.next, standing.deadline]) if (line) log(`  ${line}`);
+
+  // Where it starts: the first day not written, or --week and --day (refused out of order, in a begun or a live week).
+  let start: { week: number; day: number; start: string };
+  if (asked && target === "test" && args.start) {
+    start = { week, day, start: args.start }; // test only: a week placed by hand, as the proof did
+  } else {
+    const { weeks } = await readWeeks(db, family, now, { lessonsFor: "none", upTo: asked ? week : 0 });
+    if (asked) {
+      const problem = startProblem(weeks, now.date, { week, day });
+      if (problem) throw new Error(problem);
+      start = { week, day, start: weeks.find((w) => w.week === week)!.start };
+    } else {
+      const open = firstOpenDay(weeks, now.date);
+      if (!open) throw new Error("Every week not begun is written, as far as this copy plans.");
+      start = open;
+    }
+  }
+  const days = daysToWrite(start.week, start.day, start.start, settings.days);
+  const { weeks, childIds } = await readWeeks(db, family, now, { lessonsFor: "none", upTo: days.at(-1)!.week });
+
+  // What each day gets.
+  const prepared = new Map<number, Prepared>();
+  const prep = async (d: { week: number; start: string }) => {
+    if (!prepared.has(d.week)) prepared.set(d.week, await prepareWeek(db, { week: d.week, start: d.start }));
+    return prepared.get(d.week)!;
+  };
+  type Planned = { week: number; day: number; start: string; date: string; leave: string | null; tiles: { slot: DaySlot; action: TileAction }[] };
+  const planned: Planned[] = [];
+  for (const d of days) {
+    const date = addDays(d.start, d.day - 1);
+    const w = weeks.find((x) => x.week === d.week);
+    if (w && closedWeek(w.status)) {
+      planned.push({ ...d, date, leave: `left alone: week ${d.week} is live`, tiles: [] });
+      continue;
+    }
+    if (w && w.days[d.day - 1] === "written") {
+      planned.push({ ...d, date, leave: "left alone: already written", tiles: [] });
+      continue;
+    }
+    const p = await prep(d);
+    const gaps = new Set(p.gaps.filter((g) => g.day === d.day).map((g) => g.slot));
+    planned.push({ ...d, date, leave: null, tiles: tilePlan(p.plan.slots, w?.counts.get(d.day)?.tiles, gaps, childIds) });
+  }
+  const toWrite = planned.flatMap((x) => x.tiles.filter((t) => t.action !== "keep"));
+  const lessons = toWrite.filter((t) => t.action === "write").length;
+  const kept = toWrite.filter((t) => t.action === "from-lesson" || t.action === "rewrite").length;
+  const cards = toWrite.length * 4 * childIds.length;
+  log(`\nThis run writes ${days.length === 1 ? "1 day" : `${days.length} days`} (${SOURCE_TEXT[settings.daysFrom]}), ${asked ? `from week ${start.week} day ${start.day}` : "from the first day not written"}:`);
+  for (const x of planned) log(`  Week ${x.week} day ${x.day}, ${dayWords(x.date)}: ${x.leave ?? tileList(x.tiles)}.`);
+  log(`In all: ${lessons} short ${lessons === 1 ? "lesson" : "lessons"} to write and ${kept} kept; ${toWrite.length} ${toWrite.length === 1 ? "tile" : "tiles"} of layers; ${cards} cards for ${childIds.length} children.`);
+  log(`API money, about $${apiEstimate(cards, lessons).toFixed(2)}: the gate on ${cards} cards (about $${GATE_PER_CARD} each) and the item flags on ${lessons} new ${lessons === 1 ? "lesson" : "lessons"}. A run stops before its next day once past $${RUN_LINE}.`);
   printRoles();
   account();
+
+  // The coming week is the app's while it works on it (stop 1, question 2).
+  const coming = nextMonday(now.date);
+  const busy = async (d: { week: number; start: string }) => (d.start === coming ? appWorking(coming, (await prep(d)).gaps.length > 0, momentIn(family.timezone)) : null);
+  const firstWrite = planned.find((x) => !x.leave);
+  const refuse = firstWrite ? await busy(firstWrite) : null;
+  if (refuse) throw new Error(`Week ${firstWrite!.week} is the app's right now: ${refuse}. Write the week after it, or come back after 10:30 pm.`);
+  if (!firstWrite) return log("Nothing to write: every day asked for is written or live. No session started, nothing spent.");
   if (args.plan) return log("--plan: no session started, nothing written, nothing spent.");
-  const r = newRun(`week${week}-day${day}${plan.length > 1 ? `-${plan.length}days` : ""}`);
+
+  const plan = signedIn().plan;
+  const r = newRun(`week${start.week}-day${start.day}${days.length > 1 ? `-${days.length}days` : ""}`);
+  const startedRow = await authorAudit(db, family.id, { outcome: "started", days: planned.filter((x) => !x.leave).map(({ week, day, date }) => ({ week, day, date })), plan });
+  const wrote: { week: number; day: number; date: string }[] = [];
+  // Every week the command writes into is recorded as its own (a theme row), whoever made the theme, so the Sunday build
+  // and the app's lesson writer carry it on (stop 1, question 1).
+  const recorded = await authorThemes(db, family.id);
+  const record = async (id: string, wk: number) => {
+    if (recorded.has(id)) return;
+    recorded.add(id);
+    await authorAudit(db, family.id, { outcome: "theme", started: startedRow, theme: id, week: wk });
+  };
+  const counts = { lessons: 0, tiles: 0, cards: 0, passed: 0, held_back: 0 };
+  let stopped: string | null = null;
   try {
-    for (const d of plan) {
-      const label = `w${d.week}d${d.day}`;
-      log(`\n== Week ${d.week}, day ${d.day} (${addDays(d.start, d.day - 1)})`);
+    for (const x of planned) {
+      if (x.leave) {
+        log(`\n== Week ${x.week}, day ${x.day} (${x.date}): ${x.leave}.`);
+        continue;
+      }
+      const label = `w${x.week}d${x.day}`;
+      log(`\n== Week ${x.week}, day ${x.day} (${x.date})`);
+      const working = await busy(x);
+      if (working) {
+        stopped = `stopped before week ${x.week} day ${x.day}: ${working}`;
+        break;
+      }
+      // The day as it is now: another run, or the app, may have written some of it since the plan was read.
+      const p0 = await prepareWeek(db, { week: x.week, start: x.start });
+      const theme0 = p0.existing;
+      const now0 = theme0 ? (await readDayCounts(db, theme0.id, theme0.week_start)).get(x.day) : undefined;
+      const tiles0 = tilePlan(p0.plan.slots, now0?.tiles, new Set(p0.gaps.filter((g) => g.day === x.day).map((g) => g.slot)), childIds).filter((t) => t.action !== "keep");
+      if (tiles0.length === 0) {
+        log("  Already written: left alone.");
+        continue;
+      }
+
       const flagMeter = makeMeter();
       const deps = makeRoundDeps(db, { complete: roleComplete(roles.flag, flagMeter), meter: flagMeter }, { prefix: "session" });
-      const p0 = await prepareWeek(db, { week: d.week, start: d.start });
-      const needs = nextNeeds(p0.gaps.filter((g) => g.day === d.day), p0.start, await deps.takenHolidays(p0.family.id, d.week));
+      const wanted = new Set(tiles0.map((t) => t.slot));
+      const needs = nextNeeds(p0.gaps.filter((g) => g.day === x.day && wanted.has(g.slot)), p0.start, await deps.takenHolidays(p0.family.id, x.week));
       const articles = needs.length ? await lessonsStage(r, label, p0, needs, deps) : new Map<DaySlot, string>();
-      await deps.recordRun(p0.family.id, d.week, true);
-      const flags = runRow("lessons", flagMeter.usage(), { ok: true, startedAt: new Date() }).cost ?? 0;
-      r.api.flags += flags;
+      await deps.recordRun(p0.family.id, x.week, true);
+      r.api.flags += runRow("lessons", flagMeter.usage(), { ok: true, startedAt: new Date() }).cost ?? 0;
+      counts.lessons += articles.size;
 
-      const p = await prepareWeek(db, { week: d.week, start: p0.start });
-      const gapSlots = new Set(p.gaps.filter((g) => g.day === d.day).map((g) => g.slot));
+      const p = await prepareWeek(db, { week: x.week, start: p0.start });
+      const stillGaps = new Set(p.gaps.filter((g) => g.day === x.day && wanted.has(g.slot)).map((g) => g.slot));
       const topics = new Map<DaySlot, WeekTopic>();
-      for (const slot of p.plan.slots) if (!gapSlots.has(slot)) topics.set(slot, topicForDay(p.plan, slot, d.day));
-      if (topics.size === 0) throw new Error(`Day ${d.day} of week ${d.week} has no lesson on any tile: nothing to build.`);
-      const input: DayInput = { p, day: d.day, topics, articles };
-      const layers = await layersStage(r, input, label);
-      const cardsOut = await cardsStage(r, input, layers.chains, label);
-      const kept = [...layers.chains.keys()].filter((s) => !cardsOut.dropped.has(s));
-      const row: Record<string, unknown> = { label, week: d.week, day: d.day, tiles: [...topics.keys()], kept, dropped: [...layers.dropped, ...cardsOut.dropped].map(([slot, why]) => ({ slot, why })), notes: [...layers.notes, ...cardsOut.notes] };
+      for (const t of tiles0) if (!stillGaps.has(t.slot)) topics.set(t.slot, topicForDay(p.plan, t.slot, x.day));
+      const row: Record<string, unknown> = { label, week: x.week, day: x.day, tiles: [...topics.keys()], kept: [] as DaySlot[], dropped: [], notes: [] };
       r.days.push(row);
-      if (kept.length === 0) throw new Error(`No tile of week ${d.week} day ${d.day} was imported: nothing to build.`);
-
-      // The import: the build's own path, with the sessions' checked layers and cards as its two writers.
-      const writers: Writers = {
-        writeIdeaChain: async (slot, dd) => ({ day: dd, slot, topic: topics.get(slot)!, layers: layers.chains.get(slot)!, asked: 1 }) as IdeaChain,
-        writeCards: async (ctx) => {
-          const c = cardsOut.cards.get(`${ctx.chain.slot}:${ctx.child.id}`)!;
-          return { cards: c.cards, asked: 1, problems: c.problems };
-        },
-      };
-      const gateMeter = makeMeter();
-      const pp: Prepared = { ...p, plan: { ...p.plan, slots: kept }, gaps: p.gaps.filter((g) => g.day !== d.day) };
-      const built = await buildDays(pp, { day: d.day }, { complete: roleComplete(roles.gate, gateMeter), meter: gateMeter, gate: await roleGate(p.family.id), pendingOnly: true, writers });
-      const gate = runRow("week:build", gateMeter.usage(), { ok: true, startedAt: new Date() }).cost ?? 0;
-      r.api.gate += gate;
-      const g = built.gate;
-      Object.assign(row, { theme: built.report.themeId, cards: built.report.children.reduce((n, c) => n + c.cards, 0), heldByChecks: built.report.children.flatMap((c) => c.heldBack), gate: g && { passed: g.passed, byCode: g.blockedByCode, byModel: g.blockedByModel, pending: g.pending, heldBack: g.heldBack }, gateError: built.gateError });
-      log(`Imported: theme ${built.report.themeId}, ${String(row.cards)} cards; held back by the card checks ${built.report.children.reduce((n, c) => n + c.heldBack.length, 0)}; the gate passed ${g?.passed ?? "?"}, held back ${g ? g.blockedByCode + g.blockedByModel : "?"}, left pending ${g?.pending ?? "?"}.`);
+      if (topics.size) {
+        const input: DayInput = { p, day: x.day, topics, articles };
+        const layers = await layersStage(r, input, label);
+        const cardsOut = await cardsStage(r, input, layers.chains, label);
+        const keep = [...layers.chains.keys()].filter((s) => !cardsOut.dropped.has(s));
+        Object.assign(row, { kept: keep, dropped: [...layers.dropped, ...cardsOut.dropped].map(([slot, why]) => ({ slot, why })), notes: [...layers.notes, ...cardsOut.notes] });
+        if (keep.length) {
+          // The import: the build's own path, with the sessions' checked layers and cards as its two writers, into only
+          // the tiles they wrote (fill), so the day's whole tiles stay as they are.
+          const writers: Writers = {
+            writeIdeaChain: async (slot, dd) => ({ day: dd, slot, topic: topics.get(slot)!, layers: layers.chains.get(slot)!, asked: 1 }) as IdeaChain,
+            writeCards: async (ctx) => {
+              const c = cardsOut.cards.get(`${ctx.chain.slot}:${ctx.child.id}`)!;
+              return { cards: c.cards, asked: 1, problems: c.problems };
+            },
+          };
+          const gateMeter = makeMeter();
+          const built = await buildDays(p, { day: x.day }, {
+            complete: roleComplete(roles.gate, gateMeter),
+            meter: gateMeter,
+            gate: await roleGate(p.family.id),
+            pendingOnly: true,
+            fill: keep,
+            writers,
+            // A week this command starts is carried on by the Sunday build and the app's lesson writer (stop 1, question 1).
+            onTheme: (id) => record(id, x.week),
+          });
+          r.api.gate += runRow("week:build", gateMeter.usage(), { ok: true, startedAt: new Date() }).cost ?? 0;
+          await record(built.report.themeId, x.week);
+          const g = built.gate;
+          const n = built.report.children.reduce((a, c) => a + c.cards, 0);
+          Object.assign(row, { theme: built.report.themeId, cards: n, heldByChecks: built.report.children.flatMap((c) => c.heldBack), gate: g && { passed: g.passed, byCode: g.blockedByCode, byModel: g.blockedByModel, pending: g.pending, heldBack: g.heldBack }, gateError: built.gateError });
+          counts.tiles += keep.length;
+          counts.cards += n;
+          counts.passed += g?.passed ?? 0;
+          counts.held_back += g ? g.blockedByCode + g.blockedByModel : 0;
+          wrote.push({ week: x.week, day: x.day, date: x.date });
+          log(`  Imported ${keep.join(", ")}: ${n} cards; held back by the card checks ${built.report.children.reduce((a, c) => a + c.heldBack.length, 0)}; the gate passed ${g?.passed ?? "?"}, held back ${g ? g.blockedByCode + g.blockedByModel : "?"}, left pending ${g?.pending ?? "?"}.`);
+        }
+        const left = [...topics.keys()].filter((s) => !keep.includes(s));
+        if (left.length) log(`  Not written this run: ${left.join(", ")} (their checks did not pass; the next run or Sunday's build writes them).`);
+      }
       write(join(r.folder, "run.json"), JSON.stringify(r, null, 2));
-      if (r.api.flags + r.api.gate > RUN_LINE) throw new Error(`Past the $${RUN_LINE} run line: stopped before the next day.`);
+      // A tile with no lesson leaves a gap: writing on past it would put each later lesson one day early (stop 1, 4).
+      if (stillGaps.size) {
+        stopped = `stopped after week ${x.week} day ${x.day}: its ${[...stillGaps].join(" and ")} ${stillGaps.size === 1 ? "tile has" : "tiles have"} no lesson, and the days after it are not written, because a tile's next lesson lands on its earliest open day`;
+        break;
+      }
+      if (r.api.flags + r.api.gate > RUN_LINE) {
+        stopped = `stopped past the $${RUN_LINE} run line, before the next day`;
+        break;
+      }
     }
+    if (stopped) {
+      r.stopped = stopped;
+      log(`\n${stopped[0].toUpperCase()}${stopped.slice(1)}.`);
+    }
+    await authorAudit(db, family.id, { outcome: stopped ? "stopped" : "wrote", started: startedRow, days: wrote, plan, ...counts, api: { flags: round(r.api.flags), gate: round(r.api.gate) }, ...(stopped ? { reason: stopped } : {}) });
   } catch (e) {
     r.stopped = e instanceof Error ? e.message : String(e);
     log(`\nStopped: ${r.stopped}`);
     process.exitCode = 1;
+    const names = ((await db.from("children").select("nickname")).data ?? []).map((k) => k.nickname as string);
+    const reason = scrubNames(r.stopped, names).slice(0, 300);
+    await authorAudit(db, family.id, { outcome: "failed", started: startedRow, days: wrote, plan, ...counts, api: { flags: round(r.api.flags), gate: round(r.api.gate) }, reason }).catch(() => undefined);
   } finally {
     finish(r);
   }
@@ -773,7 +923,15 @@ async function plantedCommand() {
   }
 }
 
-if (command === "day") await dayCommand();
+if (command === "day") {
+  // A refusal before any session starts is said in plain words, with no stack: nothing was written or spent.
+  await dayCommand().catch((e) => {
+    console.log(`
+Refused: ${e instanceof Error ? e.message : String(e)}
+No session started, nothing written, nothing spent.`);
+    process.exitCode = 1;
+  });
+}
 else if (command === "compare") await compareCommand();
 else if (command === "pairs") pairsCommand();
 else if (command === "planted") await plantedCommand();
