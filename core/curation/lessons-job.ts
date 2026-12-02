@@ -15,6 +15,7 @@ import { runRow, type Meter } from "../runs.ts";
 import type { DaySlot } from "../../lib/lenses.ts";
 import { GRADE_BANDS, SUBJECTS, type PlanSource } from "../../lib/plan.ts";
 import { CRON_ACTION, type CronRow, type CronTarget, type ThemeRow } from "./cron.ts";
+import { authorThemes } from "./author-db.ts";
 import { LESSONS_ACTION, type Check, type Draft, type FiringDeps, type LessonIdea, type Need, type RoundDeps, type WriterContext } from "./lessons.ts";
 import { prepareWeek } from "./week-job.ts";
 
@@ -366,7 +367,9 @@ export function makeFiringDeps(db: SupabaseClient, ai: { complete: typeof comple
     themes: async (familyId) => must(await db.from("themes").select("id, week_start, plan_week, status").eq("family_id", familyId), "themes") as ThemeRow[],
     async ownThemes(familyId) {
       const rows = must(await db.from("audit_log").select("target").eq("family_id", familyId).eq("action", CRON_ACTION).eq("target->>outcome", "theme"), "audit_log") as { target: CronTarget }[];
-      return new Set(rows.map((r) => r.target.theme).filter((id): id is string => !!id));
+      // And the weeks Brandon's command started, so a week he began gets its missing lessons on Saturday (as cron-job.ts).
+      const mine = rows.map((r) => r.target.theme).filter((id): id is string => !!id);
+      return new Set([...mine, ...(await authorThemes(db, familyId))]);
     },
     envProblem() {
       const missing = NEEDED.filter((name) => !env[name]);

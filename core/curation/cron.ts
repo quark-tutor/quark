@@ -47,8 +47,16 @@ export function nextWeek(input: { themes: ThemeRow[]; own: Set<string>; today: s
 
 // --- Which day ---
 
-// What one day of a theme holds: ideas (and, where read, how many on each tile), and per child the cards and questions.
-export type DayCount = { ideas: number; cards: Record<string, number>; questions: Record<string, number>; slots?: Partial<Record<DaySlot, number>> };
+// What one day of a theme holds: ideas (and, where read, how many on each tile), and per child the cards and questions;
+// where read, the same for each tile (docs/author-live-slice.md: a half-built day gets only its missing tiles).
+export type TileCount = { ideas: number; cards: Record<string, number>; questions: Record<string, number> };
+export type DayCount = {
+  ideas: number;
+  cards: Record<string, number>;
+  questions: Record<string, number>;
+  slots?: Partial<Record<DaySlot, number>>;
+  tiles?: Partial<Record<DaySlot, TileCount>>;
+};
 export type DayState = "empty" | "complete" | "partial";
 
 // Complete only on exact counts, so a day that is short is partial, and is cleared and built again. A day
@@ -62,6 +70,19 @@ export function dayState(count: DayCount | undefined, childIds: string[], slots:
   const tiles = !count.slots || (Object.keys(count.slots).length === slots.length && slots.every((s) => count.slots![s] === LAYERS));
   const whole = count.ideas === n && tiles && childIds.every((c) => count.cards[c] === n && count.questions[c] === n);
   return whole ? "complete" : "partial";
+}
+
+// A tile is whole when it has its four layers and, for every child, four cards and four questions.
+export function tileWhole(t: TileCount | undefined, childIds: string[]): boolean {
+  return !!t && t.ideas === LAYERS && childIds.every((c) => t.cards[c] === LAYERS && t.questions[c] === LAYERS);
+}
+
+// The tiles of a day that are not whole: the ones a fill builds, each cleared first if it has anything. Null when the
+// count was read without its tiles, so the day can only be cleared and built again whole.
+export function tilesToFill(count: DayCount | undefined, slots: readonly DaySlot[], childIds: string[]): DaySlot[] | null {
+  if (!count) return [...slots];
+  if (!count.tiles) return null;
+  return slots.filter((s) => !tileWhole(count.tiles![s], childIds));
 }
 
 // The earliest day that is not complete, and whether it has to be cleared first. Null: all seven are in.
@@ -151,7 +172,8 @@ export type CronDeps<B> = {
   envProblem: () => string | null; // a model name or the API key missing
   prepare: (week: number, start: string) => Promise<B>; // throws "Not enough short lessons…" when the library is short, "No theme for week…" when no stretch holds the week
   gateProblem: (prepared: B) => string | null; // no rulebook, or one older than the guardians' answers
-  build: (prepared: B, run: { day: number; rebuild: boolean; onTheme: (themeId: string) => Promise<void> }) => Promise<BuiltDay>;
+  // fill: build only these tiles of a half-built day, keeping its whole ones (rebuild is then false).
+  build: (prepared: B, run: { day: number; rebuild: boolean; fill?: DaySlot[]; onTheme: (themeId: string) => Promise<void> }) => Promise<BuiltDay>;
   boatHere: (familyId: string) => Promise<boolean>; // the trading boat holds Puzzle's place for the family
   gapsOn: (prepared: B, day: number) => Gap[]; // the day's tiles with no short lesson yet
   // Write the day's missing lessons under the lessons.write lock (core/curation/lessons.ts, writeRound).
@@ -198,6 +220,7 @@ export async function cronFiring<B>(deps: CronDeps<B>, ctx: { schedule: string |
   let day: number | null = null;
   let theme: string | null = next.kind === "build" ? next.theme : null;
   let rebuild = false;
+  let fill: DaySlot[] | null = null;
   let allBuilt = false;
   let slots: readonly DaySlot[] = ALL_SLOTS;
   let early: { outcome: "refused" | "nothing"; reason: string } | null = null;
@@ -234,9 +257,14 @@ export async function cronFiring<B>(deps: CronDeps<B>, ctx: { schedule: string |
     }
     // The day may have been built between the read and the lock; read it again before clearing anything.
     if (theme && day !== null) {
-      const again = nextDay(await deps.counts(theme, weekStartOf(theme)), childIds, slots);
+      const fresh = await deps.counts(theme, weekStartOf(theme));
+      const again = nextDay(fresh, childIds, slots);
       if (!again || again.day !== day) return await end("nothing", { reason: `day ${day} of week ${week} was built by another firing` });
       rebuild = again.rebuild;
+      // A half-built day keeps its whole tiles and gets only the rest (a day Brandon's command wrote with a tile left
+      // out, or a firing that stopped part way), so only what was not written is paid for (docs/author-live-slice.md).
+      const missing = rebuild ? tilesToFill(fresh.get(day), slots, childIds) : null;
+      fill = missing && missing.length ? missing : null; // none missing yet not complete (a tile off the week's): rebuild whole
     }
 
     // 5, 3 and 4, in the order they can be told apart: the model names and the key, then the library, then the gate.
@@ -283,7 +311,8 @@ export async function cronFiring<B>(deps: CronDeps<B>, ctx: { schedule: string |
 
     const built = await deps.build(prepared, {
       day: day!,
-      rebuild,
+      rebuild: rebuild && !fill,
+      ...(fill ? { fill } : {}),
       onTheme: async (id) => {
         theme = id;
         await deps.audit(family.id, { outcome: "theme", started, week, day, theme: id });
@@ -291,6 +320,7 @@ export async function cronFiring<B>(deps: CronDeps<B>, ctx: { schedule: string |
     });
     return await end("built", {
       theme: built.theme,
+      ...(fill ? { tiles: fill } : {}),
       passed: built.passed,
       held_back: built.heldBack,
       pending: built.pending,

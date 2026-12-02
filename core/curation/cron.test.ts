@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { blockedBy, cronFiring, dayState, nextDay, nextWeek, scrubNames, slotsOf, type BuiltDay, type CronDeps, type CronReply, type CronRow, type CronTarget, type DayCount, type ThemeRow } from "./cron";
+import { LESSON_HOURS, SUNDAY_HOURS } from "./writing";
+import { blockedBy, cronFiring, dayState, nextDay, nextWeek, scrubNames, slotsOf, tilesToFill, type BuiltDay, type CronDeps, type CronReply, type CronRow, type CronTarget, type DayCount, type ThemeRow } from "./cron";
 import { ALL_SLOTS, WITHOUT_PUZZLE } from "./schedule";
 
 // Invented children only (Pip and Wren, as gate.test.ts has).
@@ -122,7 +123,7 @@ function world(over: { themes?: ThemeRow[]; own?: string[]; families?: { id: str
   const log: CronRow[] = (over.own ?? []).map((id) => ({ id: `seed-${id}`, created_at: "2026-10-01T00:00:00Z", target: { outcome: "theme" as const, week: 1, day: 1, theme: id } }));
   const themes: ThemeRow[] = over.themes ?? [];
   const counts = new Map<string, Map<number, DayCount>>();
-  const calls = { build: [] as { day: number; rebuild: boolean }[], prepare: 0, gate: 0, write: [] as number[] };
+  const calls = { build: [] as { day: number; rebuild: boolean; fill?: string[] }[], prepare: 0, gate: 0, write: [] as number[] };
   const open = new Set(over.open ?? []); // days whose tiles the library cannot fill yet
   const deps: CronDeps<string> = {
     now: () => new Date(clock),
@@ -147,7 +148,7 @@ function world(over: { themes?: ThemeRow[]; own?: string[]; families?: { id: str
     },
     gateProblem: () => over.gate ?? null,
     build: async (_prepared, run) => {
-      calls.build.push({ day: run.day, rebuild: run.rebuild });
+      calls.build.push({ day: run.day, rebuild: run.rebuild, ...(run.fill ? { fill: run.fill } : {}) });
       clock += 180_000; // a day takes about three minutes
       let t = themes.find((x) => log.some((r) => r.target.outcome === "theme" && r.target.theme === x.id));
       if (!t) {
@@ -334,6 +335,20 @@ describe("a firing", () => {
     expect(stopped.calls.build).toEqual([{ day: 1, rebuild: false }]);
   });
 
+  it("keeps a half-built day's whole tiles and builds only the rest, when the count has its tiles (docs/author-live-slice.md)", async () => {
+    const w = world({ themes: [theme()], own: ["t1"] });
+    const tile = (cards = 4) => ({ ideas: 4, cards: { c1: cards, c2: 4 }, questions: { c1: cards, c2: 4 } });
+    // Day 2: look and wonder whole, listen half there, then and puzzle missing (a session's run that left two out).
+    const day2: DayCount = { ...whole(), ideas: 12, cards: { c1: 10, c2: 12 }, questions: { c1: 10, c2: 12 }, tiles: { look: tile(), wonder: tile(), listen: tile(2) } };
+    w.counts.set("t1", new Map<number, DayCount>([[1, whole()], [2, day2]]));
+    const reply = await fire(w);
+    expect(reply).toMatchObject({ outcome: "built", week: 1, day: 2 });
+    expect(w.calls.build).toEqual([{ day: 2, rebuild: false, fill: ["listen", "then", "puzzle"] }]);
+    expect(w.log.at(-1)!.target).toMatchObject({ outcome: "built", tiles: ["listen", "then", "puzzle"] });
+    expect(tilesToFill(undefined, ["look", "then"], ["c1"])).toEqual(["look", "then"]);
+    expect(tilesToFill({ ideas: 4, cards: {}, questions: {} }, ["look"], ["c1"])).toBeNull(); // read without its tiles: rebuild whole
+  });
+
   it("clears and rebuilds a day that was written twice", async () => {
     const w = world({ themes: [theme()], own: ["t1"] });
     w.counts.set("t1", new Map<number, DayCount>([[1, { ideas: 40, cards: { c1: 40, c2: 40 }, questions: { c1: 40, c2: 40 } }]]));
@@ -408,14 +423,18 @@ describe("vercel.json", () => {
     expect(new Set(week.map((c) => c.schedule)).size).toBe(16);
   });
 
-  it("writes lessons six times a day, at 1, 5 and 9 am and 1, 5 and 9 pm Hawaii, once a day each as Hobby allows", () => {
+  it("writes lessons on Saturdays only, at 1, 5 and 9 am and 1, 5 and 9 pm Hawaii, as LESSON_HOURS says (docs/author-live-slice.md)", () => {
+    // Brandon, 1 Dec 2026: "it's fine pausing the api writer until just saturdays to give us this week to get the new
+    // process up to speed". The 5 pm and 9 pm firings are Sunday in UTC.
     const lessons = vercel.crons.filter((c) => c.path === "/api/cron/lessons");
     const hawaii = lessons.map((c) => {
-      const m = c.schedule.match(/^0 (\d{1,2}) \* \* \*$/);
+      const m = c.schedule.match(/^0 (\d{1,2}) \* \* ([06])$/); // one fixed hour on one fixed day: valid on Hobby
       expect(m, c.schedule).not.toBeNull();
-      return (Number(m![1]) - 10 + 24) % 24;
+      const utc = Number(m![1]);
+      return { weekday: utc < 10 ? (Number(m![2]) + 6) % 7 : Number(m![2]), hour: (utc - 10 + 24) % 24 };
     });
-    expect(hawaii.sort((a, b) => a - b)).toEqual([1, 5, 9, 13, 17, 21]);
+    expect(hawaii.sort((a, b) => a.hour - b.hour)).toEqual(LESSON_HOURS.map((hour) => ({ weekday: 6, hour })));
+    expect(SUNDAY_HOURS).toEqual([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
   });
 
   it("makes the tutor's lines once a day at 3 am Hawaii, which Hobby allows (once a day, within the hour)", () => {

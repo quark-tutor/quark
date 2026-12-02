@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CARD_SCHEMA, cardPrompt, checkCards, givesAway, planDoors, writeCards, type CardBody, type CardChild, type CardContext, type RawCards } from "./cards";
 import { firstLayerProblem, IDEA_SCHEMA, ideasPrompt, parseIdeas, sourceRefs, topicForDay, writeIdeaChain, type RawIdeas, type RawLayer } from "./ideas";
 import type { IdeaChain, WeekPlan, WeekTopic } from "./types";
+import type { DaySlot } from "../../lib/lenses";
 import { weekSchedule } from "./schedule";
 import { addDays, buildWeek, nextMonday, todayIn, type CardRow, type QuestionRow, type WeekChild, type WeekDeps } from "./week";
 import { mergeFamily } from "../../lib/family-values";
@@ -417,6 +418,12 @@ function fakeDb(existingTheme: { id: string } | null = null) {
       db.cards = db.cards.filter((c) => !gone.has(c.idea_id));
       db.questions = (db.questions as QuestionRow[]).filter((q) => !gone.has(q.idea_id));
     },
+    deleteTile: async (_t, day, slot) => {
+      const gone = new Set(db.ideas.filter((i) => i.chain.day === day && i.chain.slot === slot).map((i) => i.id));
+      db.ideas = db.ideas.filter((i) => !gone.has(i.id));
+      db.cards = db.cards.filter((c) => !gone.has(c.idea_id));
+      db.questions = (db.questions as QuestionRow[]).filter((q) => !gone.has(q.idea_id));
+    },
     deleteCards: async (_t, childId) => void (db.cards = db.cards.filter((c) => c.child_id !== childId)),
     loadIdeas: async () => {
       const chains = new Map<string, IdeaChain>();
@@ -560,7 +567,7 @@ describe("buildWeek", () => {
 
 // The Sunday build (docs/looks-good-slice.md): a day a firing, into the week's theme.
 describe("buildWeek, a day at a time", () => {
-  const dayOptions = (day: number, over: Partial<typeof options & { onlyChild: string }> = {}) => ({ ...options, day, ...over });
+  const dayOptions = (day: number, over: Partial<typeof options & { onlyChild: string; fill: DaySlot[] }> = {}) => ({ ...options, day, ...over });
   const cardKey = (c: CardRow) => `${c.child_id}|${c.day}|${c.slot}|${c.layer}`;
   const lensAndDoor = (cards: CardRow[]) => Object.fromEntries(cards.map((c) => [cardKey(c), [c.lens, c.door, c.level]]));
 
@@ -644,6 +651,33 @@ describe("buildWeek, a day at a time", () => {
     expect(db.cards.filter((c) => c.day !== "2026-10-20").map((c) => c.id)).toEqual(others);
     expect(db.cards.some((c) => second.includes(c.id))).toBe(false);
     expect(db.themes).toHaveLength(1);
+  });
+
+  it("with fill, writes only the tiles asked for into a day and keeps its other tiles (docs/author-live-slice.md)", async () => {
+    const { db, deps } = fakeDb();
+    for (const day of [1, 2]) await buildWeek(dayOptions(day), deps);
+    // Day 2 lost its listen tile (a session's chain that failed its check), and its look tile is half there.
+    await deps.deleteTile("theme-1", 2, "listen");
+    const lookCards = db.cards.filter((c) => c.day === "2026-10-20" && c.slot === "look");
+    db.cards = db.cards.filter((c) => c.id !== lookCards[0].id);
+    const kept = db.cards.filter((c) => c.day === "2026-10-20" && !["listen", "look"].includes(c.slot)).map((c) => c.id);
+    vi.mocked(deps.writeIdeaChain).mockClear();
+    vi.mocked(deps.writeCards).mockClear();
+    await buildWeek(dayOptions(2, { fill: ["look", "listen"] }), deps);
+    expect(vi.mocked(deps.writeIdeaChain).mock.calls.map(([slot, day]) => `${slot}:${day}`).sort()).toEqual(["listen:2", "look:2"]);
+    expect(deps.writeCards).toHaveBeenCalledTimes(4); // two tiles, two children
+    const day2 = db.cards.filter((c) => c.day === "2026-10-20");
+    expect(day2).toHaveLength(40);
+    expect(day2.filter((c) => !["listen", "look"].includes(c.slot)).map((c) => c.id)).toEqual(kept);
+    expect(db.ideas.filter((i) => i.chain.day === 2)).toHaveLength(20);
+    expect(db.questions).toHaveLength(80); // the look tile's questions were cleared with it and written again
+  });
+
+  it("with fill on a day that has nothing, writes only the tiles asked for", async () => {
+    const { db, deps } = fakeDb();
+    await buildWeek(dayOptions(1, { fill: ["look", "then"] }), deps);
+    expect(db.ideas).toHaveLength(8);
+    expect(db.cards).toHaveLength(16);
   });
 
   it("takes a finished week out of review while one day is rebuilt, and puts it back", async () => {

@@ -42,6 +42,7 @@ export type WeekDeps = {
   setStatus: (themeId: string, status: "generating" | "review") => Promise<void>;
   deleteIdeas: (themeId: string) => Promise<void>; // cascades to cards and questions
   deleteDay: (themeId: string, day: number) => Promise<void>; // one day's ideas; cascades to its cards and questions
+  deleteTile: (themeId: string, day: number, slot: DaySlot) => Promise<void>; // one tile of one day; cascades the same
   deleteCards: (themeId: string, childId: string) => Promise<void>; // cascades to questions
   loadIdeas: (themeId: string) => Promise<IdeaChain[]>;
   saveIdeas: (themeId: string, chain: IdeaChain) => Promise<string[]>; // ideas.id per layer
@@ -67,6 +68,9 @@ export type WeekOptions = {
   learns: LearnsToAct | null;
   pointNames: Map<number, string>;
   rebuild: boolean;
+  // With `day`: build only these tiles into the day, keeping its other tiles (docs/author-live-slice.md, stop 1: a
+  // half-built day gets only its missing tiles). A tile listed here that has anything already is cleared first.
+  fill?: DaySlot[];
   onlyChild?: string; // a child id
   concurrency?: number; // card calls in flight for each child (default CARD_CALLS_PER_CHILD)
 };
@@ -271,7 +275,12 @@ async function buildOneDay(opts: WeekOptions, deps: WeekDeps, days: number, kids
   } else {
     themeId = existing.id;
     saved = await deps.loadIdeas(themeId);
-    if (saved.some((c) => c.day === day)) {
+    if (opts.fill) {
+      // Only the tiles asked for: each one that has anything is cleared, and the day's other tiles stay as they are.
+      await deps.setStatus(themeId, "generating");
+      for (const slot of opts.fill) if (saved.some((c) => c.day === day && c.slot === slot)) await deps.deleteTile(themeId, day, slot);
+      saved = saved.filter((c) => !(c.day === day && opts.fill!.includes(c.slot)));
+    } else if (saved.some((c) => c.day === day)) {
       if (!opts.rebuild) {
         throw new Error(`Day ${day} of week ${plan.week} is already built, or half built (theme ${themeId}). Run again with --rebuild to replace that day.`);
       }
@@ -286,7 +295,8 @@ async function buildOneDay(opts: WeekOptions, deps: WeekDeps, days: number, kids
   const earlier = saved.filter((c) => c.day < day);
 
   // Ideas, shared by every child: slots side by side, each carrying on from its earlier days.
-  const chains = await pool([...plan.slots], plan.slots.length, async (slot) => {
+  const slots = opts.fill ?? [...plan.slots];
+  const chains = await pool(slots, slots.length, async (slot) => {
     const chain = await deps.writeIdeaChain(slot, day, earlier.filter((c) => c.slot === slot));
     chain.ids = await deps.saveIdeas(themeId, chain);
     return chain;

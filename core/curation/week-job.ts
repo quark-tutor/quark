@@ -315,6 +315,9 @@ function weekDeps(p: Prepared, ai: { complete: typeof complete; onTheme?: (theme
     async deleteDay(themeId, day) {
       maybe(await db.from("ideas").delete().eq("theme_id", themeId).eq("day", day), "ideas"); // cascades to that day's cards and questions
     },
+    async deleteTile(themeId, day, slot) {
+      maybe(await db.from("ideas").delete().eq("theme_id", themeId).eq("day", day).eq("slot", slot), "ideas"); // cascades to that tile's cards and questions
+    },
     async deleteCards(themeId, childId) {
       maybe(await db.from("cards").delete().eq("theme_id", themeId).eq("child_id", childId), "cards");
     },
@@ -387,6 +390,7 @@ export type BuildOptions = {
   meter: Meter; // the run's own tally, priced into the model_runs row
   gate: GateSetup; // gateSetup() before anything is spent
   rebuild?: boolean;
+  fill?: DaySlot[]; // with one day: build only these tiles into it, keeping the rest (buildWeek's fill)
   pendingOnly?: boolean; // gate only the cards still pending (the Sunday build)
   onTheme?: (themeId: string) => Promise<void>; // told the moment a theme is made
   writers?: Writers; // a Claude session's checked chains and cards, in place of the model's
@@ -430,7 +434,7 @@ export type BuildRun = { days: number } | { day: number };
 // and rethrown as a BuildStopped.
 export async function buildDays(p: Prepared, run: BuildRun, opts: BuildOptions): Promise<BuildResult> {
   // A day with a tile the library cannot fill is refused before anything is spent (the app's writer fills it).
-  const gaps = p.gaps.filter((g) => ("day" in run ? g.day === run.day : g.day <= run.days));
+  const gaps = p.gaps.filter((g) => ("day" in run ? g.day === run.day : g.day <= run.days) && (!opts.fill || opts.fill.includes(g.slot)));
   if (gaps.length) throw new Error(gapsText(p.week, gaps));
   const started = new Date();
   const deps = weekDeps(p, { complete: opts.complete, onTheme: opts.onTheme, writers: opts.writers });
@@ -448,6 +452,7 @@ export async function buildDays(p: Prepared, run: BuildRun, opts: BuildOptions):
         learns: p.learns,
         pointNames: p.pointNames,
         rebuild: !!opts.rebuild,
+        fill: "day" in run ? opts.fill : undefined,
         onlyChild: p.only?.id,
       },
       deps,

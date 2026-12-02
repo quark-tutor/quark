@@ -7,6 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { complete } from "../model.ts";
 import { makeMeter, runRow, type Meter } from "../runs.ts";
 import type { DaySlot } from "../../lib/lenses.ts";
+import { authorThemes } from "./author-db.ts";
 import { boatHereForFamily } from "./boat-week.ts";
 import { CRON_ACTION, type BuiltDay, type CronDeps, type CronRow, type CronTarget, type DayCount, type ThemeRow } from "./cron.ts";
 import { gateSetup, gateTheme, type GateSetup } from "./gate-run.ts";
@@ -28,6 +29,41 @@ function must<R extends Reply>(r: R, what: string): NonNullable<R["data"]> {
 }
 
 const dayNumber = (date: string, weekStart: string) => Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${weekStart}T00:00:00Z`)) / 86_400_000) + 1;
+
+// Ideas, cards and questions per day and per tile, so a day is "built" only when all of it is there, and a half-built
+// day's whole tiles can be kept. Shared by the Sunday build, `author:day` and /parent/writing.
+export async function readDayCounts(db: SupabaseClient, themeId: string, weekStart: string): Promise<Map<number, DayCount>> {
+  const [ideas, cards, questions] = await Promise.all([
+    db.from("ideas").select("day, slot").eq("theme_id", themeId),
+    db.from("cards").select("child_id, day, slot").eq("theme_id", themeId),
+    db.from("questions").select("cards!inner(child_id, day, slot, theme_id)").eq("cards.theme_id", themeId),
+  ]);
+  const map = new Map<number, DayCount>();
+  const at = (day: number) => {
+    if (!map.has(day)) map.set(day, { ideas: 0, cards: {}, questions: {}, tiles: {} });
+    return map.get(day)!;
+  };
+  const tile = (d: DayCount, slot: DaySlot) => (d.tiles![slot] ??= { ideas: 0, cards: {}, questions: {} });
+  for (const i of must(ideas, "ideas") as { day: number; slot: DaySlot }[]) {
+    const d = at(i.day);
+    d.ideas += 1;
+    d.slots = { ...d.slots, [i.slot]: (d.slots?.[i.slot] ?? 0) + 1 };
+    tile(d, i.slot).ideas += 1;
+  }
+  for (const c of must(cards, "cards") as { child_id: string; day: string; slot: DaySlot }[]) {
+    const d = at(dayNumber(c.day, weekStart));
+    d.cards[c.child_id] = (d.cards[c.child_id] ?? 0) + 1;
+    const t = tile(d, c.slot);
+    t.cards[c.child_id] = (t.cards[c.child_id] ?? 0) + 1;
+  }
+  for (const q of must(questions, "questions") as unknown as { cards: { child_id: string; day: string; slot: DaySlot } }[]) {
+    const d = at(dayNumber(q.cards.day, weekStart));
+    d.questions[q.cards.child_id] = (d.questions[q.cards.child_id] ?? 0) + 1;
+    const t = tile(d, q.cards.slot);
+    t.questions[q.cards.child_id] = (t.questions[q.cards.child_id] ?? 0) + 1;
+  }
+  return map;
+}
 
 export function makeCronDeps(
   db: SupabaseClient,
@@ -51,42 +87,19 @@ export function makeCronDeps(
       return must(await db.from("themes").select("id, week_start, plan_week, status").eq("family_id", familyId), "themes") as ThemeRow[];
     },
 
-    // The themes a firing made: each has a theme row written the moment it was created.
+    // The themes a firing made, and those Brandon's command made (Brandon, 1 Dec 2026, at stop 1 of
+    // docs/author-live-slice.md: a week his command started is carried on, so only what he did not write is paid for):
+    // each has a theme row written the moment it was created.
     async ownThemes(familyId) {
       const rows = must(
         await db.from("audit_log").select("target").eq("family_id", familyId).eq("action", CRON_ACTION).eq("target->>outcome", "theme"),
         "audit_log",
       ) as { target: CronTarget }[];
-      return new Set(rows.map((r) => r.target.theme).filter((id): id is string => !!id));
+      const mine = rows.map((r) => r.target.theme).filter((id): id is string => !!id);
+      return new Set([...mine, ...(await authorThemes(db, familyId))]);
     },
 
-    // Ideas, cards and questions per day, so a day is "built" only when all of it is there.
-    async counts(themeId, weekStart) {
-      const [ideas, cards, questions] = await Promise.all([
-        db.from("ideas").select("day, slot").eq("theme_id", themeId),
-        db.from("cards").select("child_id, day").eq("theme_id", themeId),
-        db.from("questions").select("cards!inner(child_id, day, theme_id)").eq("cards.theme_id", themeId),
-      ]);
-      const map = new Map<number, DayCount>();
-      const at = (day: number) => {
-        if (!map.has(day)) map.set(day, { ideas: 0, cards: {}, questions: {} });
-        return map.get(day)!;
-      };
-      for (const i of must(ideas, "ideas") as { day: number; slot: DaySlot }[]) {
-        const d = at(i.day);
-        d.ideas += 1;
-        d.slots = { ...d.slots, [i.slot]: (d.slots?.[i.slot] ?? 0) + 1 };
-      }
-      for (const c of must(cards, "cards") as { child_id: string; day: string }[]) {
-        const d = at(dayNumber(c.day, weekStart));
-        d.cards[c.child_id] = (d.cards[c.child_id] ?? 0) + 1;
-      }
-      for (const q of must(questions, "questions") as unknown as { cards: { child_id: string; day: string } }[]) {
-        const d = at(dayNumber(q.cards.day, weekStart));
-        d.questions[q.cards.child_id] = (d.questions[q.cards.child_id] ?? 0) + 1;
-      }
-      return map;
-    },
+    counts: (themeId, weekStart) => readDayCounts(db, themeId, weekStart),
 
     async recentRows(familyId, since) {
       const rows = must(
@@ -146,7 +159,7 @@ export function makeCronDeps(
     },
 
     async build(b, run): Promise<BuiltDay> {
-      const result = await buildDays(b.prepared, { day: run.day }, { complete: ai.complete, meter: ai.meter, gate: b.gate, rebuild: run.rebuild, pendingOnly: true, onTheme: run.onTheme });
+      const result = await buildDays(b.prepared, { day: run.day }, { complete: ai.complete, meter: ai.meter, gate: b.gate, rebuild: run.rebuild, fill: run.fill, pendingOnly: true, onTheme: run.onTheme });
       const g = result.gate;
       return {
         theme: result.report.themeId,
