@@ -757,6 +757,16 @@ Raised at the look of `docs/week-without-hands-slice.md` (report `docs/reports/2
 
 ### Releases
 
+- **Released to `main`, 1 Dec 2026: Brandon's own Claude writes the boys' days, and A Claude session writes one day, as a proof** (*The family's own Claude writes the week*), with the 30 Nov release's own records.
+  - **What moved:** `main` went from `03c5cdf` to `44898ba` at about 18:28 HST, a fast-forward of 24 commits.
+  - **Who said so:** Brandon typed `/wwc:release` at the job's *Your look* (18:14), so the close ran first. He then typed "Go" at the release's stop (about 18:27), the brief's stop 4. By the decision of 30 Nov, 22:13, the go took M1, the push and M2, all run by Code.
+  - **M1** (18:27): `db:push:live -- --yes` applied `20261201000000_author_settings` alone, with "Finished supabase db push."
+  - **The migrations run on `main`:** 46810011637, green. Its live job ran the tests and the typecheck, found no secret, and skipped "Push to the live database", as set.
+  - **Vercel:** "Deployment has completed" at 18:28 (production, `44898ba`).
+  - **M2** (18:28): `author:day:live -- --plan` printed every line the stop gave, and wrote nothing. It showed week 7 with 18 of its 28 short lessons in, from the app's firings since Tuesday 1 am. Its first day is written from the four kept lessons, for about $0.77.
+  - **Live's `/parent/writing`**, read by script: 1 to 6 December written, today ringed, the diamond on Saturday 5 December, "◆ Saturday 5 December, 1 am: the app starts writing week 7 on its own, the 10 short lessons it still lacks, …. About $16 if you write none of it.", about $0.82 on the starting values, and no run yet.
+  - **What the boys see:** nothing new. No day was written and no session started.
+  - Both rows go to *live*.
 - **Released to `main`, 30 Nov 2026: the week builds with nobody's hands** (*Week 2 builds itself*), with week 5's job and its records.
   - **What moved:** `main` went from `eef7b90` to `03c5cdf` at 22:30 HST, a fast-forward of 25 commits.
   - **Who said so:** Brandon typed `/wwc:release` at the job's *Your look* (22:16), and "Go" at the release's stop (about 22:30). By the decision of 22:13, the go took M1 and M2a to M3, all run by Code.

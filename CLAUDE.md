@@ -98,9 +98,12 @@ Two kinds and no third: a planned stop the brief names, and an emergency stop of
   - It starts at the first day not written, writes only what is missing (by tile), in order, and leaves the coming week to the app while the app works on it.
   - `/parent/writing` sets every role's model and effort (Fable 5.2 for the five sessions) and the days a run writes. It shows a small calendar of the days written, with a diamond on the day the app starts writing on its own, one line on that cutoff and its cost, a day's API money from the gate's and the flag's settings, and the last run.
   - The app's lesson writer fires on Saturdays only. The Sunday build carries on a week the command started, and fills a half-built day by tile.
-- **Where it is:** on `phase-4-wonder-wall`, pushed, and released at this job's release stop (its report: `docs/reports/2026-12-01-release.md`).
-  - Its migration `20261201000000_author_settings` is on test (run 46799134531). It goes on live at the release's stop.
-  - No day is written at the release; the first run on live is Brandon's.
+- **Where it is:** **`phase-4-wonder-wall` was released to `main` on 1 Dec 2026 at about 18:28 HST (`44898ba`, a fast-forward of 24 commits from `03c5cdf`)**, carrying this job and the proof. The release's report is `docs/reports/2026-12-01-release.md`.
+  - Its migration `20261201000000_author_settings` is on test (run 46799134531) and on live (M1, 18:27).
+  - Vercel's deploy completed at 18:28, and the migrations run on `main` (46810011637) was green and applied nothing.
+  - `author:day:live -- --plan` read live and wrote nothing: week 7 has 18 of its 28 short lessons in.
+  - No day was written; the first run on live is Brandon's.
+  - The branch is ahead of `main` only by this release's own records.
 - **Next:** the board's projects are *The family's own Claude writes the week* (whose next slices this report names, for the chat), *What cannot shift off the API is tuned from tables*, *The parents' side, redesigned*, *A shorter weekly read* and *A math games rotation*. The chat's `docs/week-page-slice.md` still waits untracked.
 
 **A Claude session writes one day, as a proof** (closed 1 Dec 2026 at 11:49 by Brandon's `/wwc:close` at *Your look*; the bullet before the last of this list). Nothing on live, on `main` or in what the boys see changed.
