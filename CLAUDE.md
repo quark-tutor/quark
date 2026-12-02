@@ -93,7 +93,16 @@ Two kinds and no third: a planned stop the brief names, and an emergency stop of
 6. **Checks and difficulty** — delayed recall via `review_schedule`, hint-count difficulty dial, results in the digest.
 7. **Pilot** — four weeks with the boys.
 
-**Where we are (1 Dec 2026, evening):** **Brandon's own Claude writes the boys' days** (closed 1 Dec 2026 at 18:14 by Brandon's `/wwc:release` at *Your look*, after one fix round; the last bullet of this list). Nothing the boys see changed.
+**Where we are (1 Dec 2026, night):** **An agenda the lesson writer can draw on** (closed 1 Dec 2026 at 22:29 by Brandon's `/wwc:release` at *Your look*, both checks passed; the last bullet of this list). Nothing the boys see changed, and nothing reads the agenda yet.
+- **What it does:** the family has an agenda, a private distillation of the Core Knowledge Sequence (2023) for grades 2 to 6: 213 units in five domains (history and geography, science, visual arts, music, literature).
+  - Each unit has what it is for, what it names, what it builds on, what it is good for practising, and where in the source it comes from.
+  - It was drafted and checked by Claude sessions on the subscription (`npm run agenda -- pages | draft | status`), with no API money.
+  - `/parent/agenda` (*The agenda*) lets any guardian read it, set an entry aside (brought back only by whoever set it aside), mark one, change one and add their own, each in the audit log.
+  - The lesson writer is unchanged. The agenda's text is in the family's Quark and in `C:\Users\BrandonReisen\quark-author\agenda\`, never in the repository.
+- **Where it is:** on `phase-4-wonder-wall`, pushed; the release follows at its own stop. Its migration `20261202000000_agenda` is on test (run 46833668944), and the 213 entries are on test.
+- **Next:** the project's next slices, the record of what the boys have had and how they answered, then the writer given the vision, the agenda and the record (the brief's *Why*), for the chat. The chat's `docs/week-page-slice.md` still waits untracked.
+
+**Brandon's own Claude writes the boys' days** (closed 1 Dec 2026 at 18:14 by Brandon's `/wwc:release` at *Your look*, after one fix round; the bullet before the last of this list). Nothing the boys see changed.
 - **What it does:** `npm run author:day:live`, run by Brandon when he chooses, writes days into the boys' Quark with Claude sessions on his subscription. The gate and the item flags stay on the API.
   - It starts at the first day not written, writes only what is missing (by tile), in order, and leaves the coming week to the app while the app works on it.
   - `/parent/writing` sets every role's model and effort (Fable 5.2 for the five sessions) and the days a run writes. It shows a small calendar of the days written, with a diamond on the day the app starts writing on its own, one line on that cutoff and its cost, a day's API money from the gate's and the flag's settings, and the last run.
@@ -106,7 +115,7 @@ Two kinds and no third: a planned stop the brief names, and an emergency stop of
   - The branch is ahead of `main` only by this release's own records.
 - **Next:** the board's projects are *The family's own Claude writes the week* (whose next slices this report names, for the chat), *What cannot shift off the API is tuned from tables*, *The parents' side, redesigned*, *A shorter weekly read* and *A math games rotation*. The chat's `docs/week-page-slice.md` still waits untracked.
 
-**A Claude session writes one day, as a proof** (closed 1 Dec 2026 at 11:49 by Brandon's `/wwc:close` at *Your look*; the bullet before the last of this list). Nothing on live, on `main` or in what the boys see changed.
+**A Claude session writes one day, as a proof** (closed 1 Dec 2026 at 11:49 by Brandon's `/wwc:close` at *Your look*; the third bullet from the end of this list). Nothing on live, on `main` or in what the boys see changed.
 - **What it proved:** on test, Claude Code sessions on the parent's own subscription wrote a day with no API call for the writing: four short lessons, each tile's four layers and both children's cards.
   - Fresh sessions checked the facts.
   - The build's own code checks and the gate, on the API, passed every card.
@@ -118,7 +127,7 @@ Two kinds and no third: a planned stop the brief names, and an emergency stop of
   - The board's projects are: *The family's own Claude writes the week* (whose next slices the report names, for the chat), *What cannot shift off the API is tuned from tables*, *The parents' side, redesigned*, *A shorter weekly read* and *A math games rotation*.
   - The chat's `docs/week-page-slice.md` still waits untracked.
 
-**The week builds with nobody's hands** (closed 30 Nov 2026 at 22:16 by Brandon's `/wwc:release` at *Your look*; the bullet before the last of this list).
+**The week builds with nobody's hands** (closed 30 Nov 2026 at 22:16 by Brandon's `/wwc:release` at *Your look*; the fourth bullet from the end of this list).
 - **What it does:**
   - The app writes its own short lessons on Vercel, six firings a day, for the week the next Sunday build makes.
   - The Sunday build writes what a day lacks before building it, every hour from 6 am to 9 pm.
@@ -315,5 +324,20 @@ Two kinds and no third: a planned stop the brief names, and an emergency stop of
   - **The look:** the first touch passed. At the look, check 2 failed and fix round 1 replaced the sentences with a calendar and made one cost figure from the roles. Then `/wwc:release` at *Your look* (18:14).
   - **Tests:** 607; typecheck and build clean.
   - **Spent:** about $4.21 of API money on test. Board row: *on hold*, waiting on the next release, moved by the release. Decisions in docs/08, "Brandon's own Claude writes the boys' days".
+- An agenda the lesson writer can draw on (1 Dec 2026, on `phase-4-wonder-wall`, pushed; *The family's own Claude writes the week*, `docs/agenda-slice.md`, report `docs/reports/2026-12-01-agenda.md`). The as-built is in docs/04, *How the agenda is built*. Nothing reads the agenda yet, and nothing the boys see changed.
+  - **The source:** the Core Knowledge Sequence (2023), grades 2 to 6, five domains, saved by Brandon outside the repository. The PDF's own notice (its third page) gives CC BY-NC-SA 4.0 and an attribution line, which the page shows.
+  - **The agenda:** 213 entries from 154 units (13 skipped as numbered parts whose contents are in their lettered parts). Each entry holds a name, one or two lines on what it is for, what it names, what it builds on, one to three of nine ways of thinking, and where in the source it comes from.
+  - **How it was made:** `npm run agenda -- pages` cut the PDF into 25 groups. `agenda -- draft` ran a drafter (Fable 5.2, high), code's checks, a fresh checker (Sonnet 5.5, high), one fix round and a fresh checker again for each group: 77 sessions, $32.91 at API prices on the subscription, no API money. The second checkers left 2 lines a clause too strong (`4-va-01`, `4-mu-01`).
+  - **Kept private:** the agenda is kept in the family's Quark and in `C:\Users\BrandonReisen\quark-author\agenda\` (pages, sessions, `groups/`, `source.json`, pictures). Keys carry no words; the commands print keys and counts. A search of the repository, the job's diffs and its commit messages for 619 pieces of the entries found none.
+  - **The page:** `/parent/agenda`, *The agenda*, with one section on `/parent`.
+    - Grade tabs and *Your own*.
+    - Set aside and bring back (only by the guardian who set it aside: proven on test with the invented second guardian).
+    - Mark, change, and add your own.
+    - Each change is in `audit_log` (`agenda.*`).
+  - **Migration:** `20261202000000_agenda` (`agendas`, `agenda_entries`, written by the server only) is on test (run 46833668944).
+  - **On test:** the 213 entries, by `agenda:import -- --replace`. Live gets the agenda as drafted, by `agenda:import:live`, at the release.
+  - **New for testing:** `fixture -- sign-in [n]` (a one-time sign-in link for test's guardian n on the dev server) and `fixture -- agenda-forget <key>`.
+  - **Tests:** 628; typecheck and build clean. **The look:** passed (`/wwc:release` at *Your look*, 22:29), after a first touch on grade 2's history ("these are very clear and easy to understand").
+  - **Spent:** no API money. Board row: *on hold*, waiting on the next release. Decisions in docs/08, "An agenda the lesson writer can draw on".
 
 Success for version one: both boys use it unprompted 4+ days a week, sessions of 15+ minutes of real engagement, recall from three weeks earlier without hints, under 30 minutes a week of parent time.

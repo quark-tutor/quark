@@ -343,6 +343,151 @@ Built 1 Dec 2026 (`docs/author-live-slice.md`, report `docs/reports/2026-12-01-a
 - **The data** is read on the server with the service role, scoped to the guardian's family. The weeks come from the one today falls in, as the Sunday build counts them. The first week not begun that is not wholly written has its short lessons counted by `prepareWeek()` (`readWriting()` in `core/curation/writing-db.ts`).
 - **Decided (1 Dec 2026, fix round 1): a small calendar, not sentences.** Brandon: "all the writing leaves room for misinterpretation. we should just have a small calendar. if cards are already written for a day it has one color on it, if they're not written it's blank. for the cutoff date where API writes automatically a diamond or something". *Replaces* stop 3's sentences on the page. `/parent`'s line and the printout keep their words.
 
+## How the agenda is built
+
+Built 1 Dec 2026 (`docs/agenda-slice.md`, report `docs/reports/2026-12-01-agenda.md`; the decisions are in docs/08, *An
+agenda the lesson writer can draw on*). It is the first of three slices that give the lesson writer something to draw
+on. **Nothing reads the agenda yet:** the writer is unchanged.
+
+The agenda is a family's own distillation of the Core Knowledge Sequence (2023), grades 2 to 6, into units a lesson
+could be about, each with what it is for. It has five domains: history and geography, science, visual arts, music, and
+literature. Mathematics is left out: it lives in the games. The family reads it and makes it theirs on
+`/parent/agenda`.
+
+**Private to the family.** The agenda is kept in the family's own Quark and in the work folder,
+`C:\Users\BrandonReisen\quark-author\agenda\`, outside the repository.
+- No entry's words, and nothing from the source, are in the repository, a commit, a report or a log.
+  - The repository is public, and the Foundation's materials are CC BY-NC-SA 4.0.
+  - An entry's key carries no words: `<grade>-<domain code>-<nn>` (`4-hg-03`), and `f-<nnn>` for one of the family's
+    own.
+  - The commands print keys and counts only, and so do the page's errors.
+- The session frames hold no words of the source, and the tests use invented entries.
+- The source's attribution line is written into the database by the import, from the work folder's `source.json`, not
+  into the code.
+- Pictures of the page are kept in the work folder's `pictures\`, not beside a report.
+
+**The pages step** (`npm run agenda -- pages`; `core/agenda/sequence.ts`, pure). It reads the PDF (in
+`quark-author\sources\`) through `pdftotext`, which comes with Git for Windows, as raw text in reading order. It cuts the
+text into 25 groups, one grade of one domain each, with each page marked by its printed number.
+- **Which group a page is in:** the grade its running foot names, and the subject of the last running head at or above
+  it.
+- **Literature** is the language arts section from its fifth numbered part on: poetry, fiction, drama, speeches and
+  sayings. The reading, writing and grammar skills are left out.
+- **The units:**
+  - History and geography and science count numbered parts. History counts its World and American runs apart.
+  - Visual arts, music and literature count a numbered part and each of its lettered parts.
+  - A lettered part is read by its order, so "I." after "H." is the ninth letter.
+  - Grades 2 to 6 give 154 units.
+
+**The drafting** (`npm run agenda -- draft [--grade N] [--domain hg|sc|va|mu|li] [--drafter m[:e]] [--checker m[:e]]
+[--again] [--plan]`; `scripts/agenda.mts`).
+- **Before any session starts,** it prints the drafter's and checker's model and effort, where each was set, and the
+  Claude account and plan. It refuses unless signed in to the subscription.
+- **The sessions** are `claude -p` with the file tools only, in their own folders (`scripts/author-session.ts`). They
+  have no person, no key, no database and no connector, and a $5 runaway guard each.
+- **Each group** runs these steps:
+  1. A drafter (`core/prompts/agenda-draft.md`) writes it.
+  2. Code's checks (`draftProblems()`), with one resume on a problem.
+  3. A fresh checker (`agenda-check.md`) names any line the pages do not support, and any unit with no entry or no fair
+     reason.
+  4. One fix round, with the drafter resumed.
+  5. A fresh checker again.
+  6. What is left is kept with the group in `groups/<group>.json`.
+- **Groups run by grade, in waves of up to three.** Within a grade, history and geography and science go first. A
+  group may build on any earlier grade's entries, and the arts, music and literature on the same grade's history and
+  science.
+- **An entry holds:**
+  - its name;
+  - the grade and domain;
+  - one or two lines on what it is for and why it matters, kept close to the source's own account;
+  - what it names (up to eight works, people, places or pieces);
+  - what it builds on, by key, of the same or an earlier grade;
+  - what it is good for practising, one to three of nine ways of thinking (`WAYS` in `core/agenda/agenda.ts`);
+  - where in the source it comes from (section, units, printed pages).
+- **A unit with no entry is skipped with its reason:** a skill rather than something a lesson could be about, a unit
+  covered whole by another entry, or a numbered part all of whose contents are in its lettered parts.
+
+**The import** (`npm run agenda:import[:live] [-- --replace] [-- --plan]`; `scripts/agenda-import.mts`; no model, no
+money).
+- It reads `source.json` and `groups/*.json` and checks them whole (`agendaProblems()`): no key twice, and no builds-on
+  to a missing entry or a later grade.
+- It prints the count by grade and domain, then writes `agendas` (one row a family: the source, its attribution line and
+  licence) and `agenda_entries`, with an audit row `agenda.imported` (counts).
+- It refuses when the Quark already holds the source's entries.
+- `--replace` is for test only. It deletes the source's entries first, and keeps the family's own.
+
+**The page** (`/parent/agenda`, *The agenda*; linked from `/parent` by one section after *Writing the days*, with a line
+of counts).
+- **At the top:** what the agenda is ("never an order to follow. Nothing reads it yet."), where it came from with the
+  Foundation's attribution line and the licence link, and the counts.
+- **Tabs** for grades 2 to 6 and *Your own*. Under a grade come its five domains. Each entry shows:
+  - its name, lines and what it names;
+  - what it builds on, linked, with an earlier grade marked;
+  - what it is good for;
+  - where in the source it comes from.
+- **On each entry:** *Set aside* / *Bring back*, *Mark as one that matters most* / *Unmark*, and *Change* (the name,
+  lines and what it names).
+- **Set aside entries** sit greyed at the end of their domain, saying who set them aside.
+- **Add one of your own:** name, grade or any, domain, lines, what it names, and the ways of thinking.
+- **Rule 2.** Every guardian has the same say, and only the server writes (`app/parent/agenda/actions.ts`).
+  - An entry set aside is brought back only by the guardian who set it aside, as only the guardian who placed a
+    blackball can lift it. One set aside by a guardian since removed can be brought back by anyone.
+  - A mark is anyone's to make or take off, and the page says who made it.
+- **The audit log.** Each change writes an audit row inside the family's Quark: `agenda.set_aside`,
+  `agenda.brought_back`, `agenda.marked`, `agenda.unmarked`, `agenda.changed` (what each changed field was and became)
+  and `agenda.added`.
+- **Nothing on it reaches a child,** and it names no child.
+
+**The tables** (`20261202000000_agenda`):
+- `agendas`, one row a family;
+- `agenda_entries`, one row an entry, unique by family and key, with who set it aside, marked it, changed it or added
+  it, and when.
+
+Guardians read their family's rows, and only the server writes them.
+
+**For testing:** `npm run fixture -- sign-in [n]` prints a one-time sign-in link on the dev server for test's guardian
+n, made by `generateLink`, which sends no email. `fixture -- agenda-forget <key>` deletes one of the family's own
+entries on test.
+
+**Measured** (1 Dec 2026): 213 entries in 25 groups, from 154 units, 13 skipped.
+
+| Grade | hg | sc | va | mu | li | All |
+|---|---|---|---|---|---|---|
+| 2 | 15 | 6 | 5 | 5 | 5 | 36 |
+| 3 | 18 | 6 | 6 | 5 | 4 | 39 |
+| 4 | 24 | 7 | 5 | 6 | 6 | 48 |
+| 5 | 28 | 7 | 6 | 5 | 5 | 51 |
+| 6 | 13 | 7 | 9 | 5 | 5 | 39 |
+| All | 98 | 33 | 31 | 26 | 25 | 213 |
+
+- The sessions: 77 sessions (Fable 5.2 drafting, Sonnet 5.5 checking, both at high), about 31 minutes in all, $32.91 at
+  API prices on the subscription. API money: none.
+- The first checkers named 25 lines, and the second 2.
+
+- **Decided (1 Dec 2026, in the brief): the writer keeps its autonomy.** The agenda is an input to draw on, never an
+  order to follow, and nothing in Quark enforces a sequence or a quota. Brandon: "I think we should avoid telling the
+  lesson writer to follow a curriculum directly. It should have autonomy to choose lessons but have the curriculum as
+  input".
+- **Decided (1 Dec 2026, in the brief): the source is the Core Knowledge Sequence, grades 2 to 6, in the five domains
+  above.** Brandon: "2 to 6 is fine for now".
+- **Decided (1 Dec 2026, in the brief): private to the family.** Brandon: "3 private". It is not in the repository,
+  and another family's agenda, or one shared, is not built.
+- **Decided (1 Dec 2026, in the brief): Brandon reviews it, and talks to June himself.** Brandon: "I will talk to her,
+  I'm fine to review without her direct input".
+- **Decided (1 Dec 2026, in the brief): he controls every role's model and effort,** printed before any session starts.
+- **Decided (1 Dec 2026, stop 1's go): the design.**
+  - An entry adds "what it names" to the brief's fields.
+  - Nine ways of thinking.
+  - The grain by domain, as above.
+  - History units on war, religion or government are kept as the source has them.
+  - Pictures go in the work folder.
+  - Live gets the agenda as drafted, not test's changes.
+- **Decided (1 Dec 2026, stop 1, question 2: "yes"): an entry set aside is brought back only by the guardian who set
+  it aside.**
+- **Decided (1 Dec 2026, at go): the drafter on Fable 5.2 at high, the checker on Sonnet 5.5 at high.**
+- **Decided (1 Dec 2026, 21:50, the first touch): the grain and the lines stand as drafted.** Brandon: "these are very
+  clear and easy to understand."
+
 ## How the gate is built
 
 Built 20 Oct 2026, phase 3 step 5 (`docs/gate-slice.md`; the decisions are in docs/08, "The policy gate"). Rule 5: a card leaves `pending` only through the gate, to `passed` or `blocked`. Nothing else in the code sets `passed`, and the gate never rewrites a card, so `rewritten` stays unused: a card it holds back is rebuilt (`week:build --rebuild --child`) or left out.

@@ -569,6 +569,64 @@ Brief: `docs/author-live-slice.md` (*The family's own Claude writes the week*), 
   - `/parent`'s line and the printout keep their words.
 - **Decided (1 Dec 2026, 18:14, `/wwc:release` at *Your look*): the look passed** after fix round 1.
 
+## An agenda the lesson writer can draw on: decided in the brief and the job (1 Dec 2026)
+
+Brief: `docs/agenda-slice.md` (*The family's own Claude writes the week*), on `phase-4-wonder-wall`. Report:
+`docs/reports/2026-12-01-agenda.md`. As built: docs/04, *How the agenda is built*.
+
+One migration, `20261202000000_agenda`: on test by the workflow (run 46833668944), and on live at the release's stop.
+It is the first of three slices:
+
+- the agenda;
+- the record of what the boys have had and how they answered;
+- the writer given the vision, the agenda and the record.
+
+- **Decided (1 Dec 2026, in the brief): give the writer a vision, an agenda to draw on and the record, never a curriculum
+  to follow.**
+  - Brandon: "we want to give the lesson writer a vision, access to an agenda which it can use for inspiration, and
+    access to what topics the children have already covered and how their responses were. I think we should avoid
+    telling the lesson writer to follow a curriculum directly. It should have autonomy to choose lessons but have the
+    curriculum as input".
+  - Of the agenda: "It's really a distillation of the curricula to what is useful for our card maker."
+- **Decided (1 Dec 2026, in the brief): the source is the Core Knowledge Sequence (2023).**
+  - Brandon, of the Foundation: "they have a lot of good, free, age appropriate educational items".
+  - Grades 2 to 6 (Brandon: "2 to 6 is fine for now"), in five domains. Mathematics is left out: it lives in the games.
+- **Decided (1 Dec 2026, in the brief): private to the family.** Brandon: "3 private".
+  - It is kept in the family's own Quark and the work folder, never the repository.
+  - Another family's agenda, or a shared one, is not built.
+- **Decided (1 Dec 2026, in the brief): Brandon reviews it, and talks to June himself.** Brandon: "I will talk to her,
+  I'm fine to review without her direct input".
+- **Decided (1 Dec 2026, in the brief): every role's model and effort is Brandon's,** printed before any session
+  starts.
+- **Decided (1 Dec 2026, 21:23, go at stop 1): the design, as stop 1 gave it.**
+  - **The licence:** the PDF's own notice (its third page) puts the Foundation's curriculum series under CC BY-NC-SA
+    4.0, with an attribution line. Kept private, with the line on the page, the family's use meets its terms. That is
+    what the PDF says, not legal advice.
+  - **The sessions:** 25 groups, one grade of one domain. Each group gets a drafter, code's checks, a fresh checker,
+    one fix round and a fresh checker again, in grade order.
+  - **An entry's fields** are the brief's, plus "what it names" (question 3), and nine ways of thinking.
+  - **The grain by domain** is as docs/04 gives it. History units on war, religion or government are kept as the
+    source has them.
+  - **Where it is kept:** two tables, written by the server only. The work folder is outside the repository. Keys carry
+    no words.
+  - **The page:** `/parent/agenda`, *The agenda*.
+  - **Spend:** no API money.
+  - **Question 1** (the board and docs/08 in the tree) was not needed: the chat had corrected both files at 20:36.
+- **Decided (1 Dec 2026, stop 1, question 2: "yes"): an entry set aside is brought back only by the guardian who set
+  it aside,** as a blackball is lifted only by whoever placed it (rule 2). A mark is anyone's.
+- **Decided (1 Dec 2026, stop 1, question 4: "yes"): live gets the agenda as drafted and checked,** from the work
+  folder, not what a guardian changes on test.
+- **Decided (1 Dec 2026, stop 1, question 5: "yes"): pictures of the page go in the work folder,** not beside the
+  report, since they show entries.
+- **Decided (1 Dec 2026, stop 1, question 6: "yes"): the first touch is grade 2 history and geography,** the first group
+  in drafting order.
+- **Decided (1 Dec 2026, at go): the drafter on Fable 5.2 at high, the checker on Sonnet 5.5 at high.** Brandon: "The
+  drafter on Fable 5.2 at high; the checker on Sonnet 5.5 at high, as you recommend."
+- **Decided (1 Dec 2026, 21:50, the first touch): the grain and the lines stand as drafted.**
+  - Brandon: "these are very clear and easy to understand."
+  - "The grain and the lines stand as drafted, 2-hg-08 and 2-hg-13 included."
+- **Decided (1 Dec 2026, 22:29, `/wwc:release` at *Your look*): the look passed,** checks 1 and 2.
+
 ## How the tutor sounds: raised reviewing the first cards (15 Oct 2026)
 
 Brandon's review of the 14 Oct day 1 cards: a lot of words, one picture, and lines no human tutor would write. The worst was "Wren, you love art" on the listen card: it tells a child what he is instead of letting him see it for himself. Not a rule against definitional statements, which would bite later (calling a child a helper can be the right thing at the right moment). The question is the tutor's voice. Proposed as step 4d, after 2b, since a card that starts from a picture needs the picture.

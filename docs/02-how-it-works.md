@@ -30,6 +30,11 @@ flowchart LR
 
 What the kids explore and ask about feeds back into next week's plan. That keeps it alive without anyone having to manage it.
 
+The long-term plan is two things (1 Dec 2026):
+
+- **The weeks themselves.** Each has its theme and short lessons, written by the app or by the family's own Claude ([Curation engine](04-curation-engine.md), *The long-term plan*).
+- **The family's agenda.** This is a private distillation of the Core Knowledge Sequence for grades 2 to 6: units worth teaching, each with what it is for. The parents read it and make it theirs (*How the agenda is built*). The lesson writer will draw on it for ideas, never follow it as an order. Nothing reads it yet.
+
 ## Main parts
 
 | Part | Job |
