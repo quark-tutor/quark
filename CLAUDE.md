@@ -93,7 +93,17 @@ Two kinds and no third: a planned stop the brief names, and an emergency stop of
 6. **Checks and difficulty** — delayed recall via `review_schedule`, hint-count difficulty dial, results in the digest.
 7. **Pilot** — four weeks with the boys.
 
-**Where we are (1 Dec 2026, midday):** **A Claude session writes one day, as a proof** (closed 1 Dec 2026 at 11:49 by Brandon's `/wwc:close` at *Your look*; the last bullet of this list). Nothing on live, on `main` or in what the boys see changed.
+**Where we are (1 Dec 2026, evening):** **Brandon's own Claude writes the boys' days** (closed 1 Dec 2026 at 18:14 by Brandon's `/wwc:release` at *Your look*, after one fix round; the last bullet of this list). Nothing the boys see changed.
+- **What it does:** `npm run author:day:live`, run by Brandon when he chooses, writes days into the boys' Quark with Claude sessions on his subscription. The gate and the item flags stay on the API.
+  - It starts at the first day not written, writes only what is missing (by tile), in order, and leaves the coming week to the app while the app works on it.
+  - `/parent/writing` sets every role's model and effort (Fable 5.2 for the five sessions) and the days a run writes. It shows a small calendar of the days written, with a diamond on the day the app starts writing on its own, one line on that cutoff and its cost, a day's API money from the gate's and the flag's settings, and the last run.
+  - The app's lesson writer fires on Saturdays only. The Sunday build carries on a week the command started, and fills a half-built day by tile.
+- **Where it is:** on `phase-4-wonder-wall`, pushed, and released at this job's release stop (its report: `docs/reports/2026-12-01-release.md`).
+  - Its migration `20261201000000_author_settings` is on test (run 46799134531). It goes on live at the release's stop.
+  - No day is written at the release; the first run on live is Brandon's.
+- **Next:** the board's projects are *The family's own Claude writes the week* (whose next slices this report names, for the chat), *What cannot shift off the API is tuned from tables*, *The parents' side, redesigned*, *A shorter weekly read* and *A math games rotation*. The chat's `docs/week-page-slice.md` still waits untracked.
+
+**A Claude session writes one day, as a proof** (closed 1 Dec 2026 at 11:49 by Brandon's `/wwc:close` at *Your look*; the bullet before the last of this list). Nothing on live, on `main` or in what the boys see changed.
 - **What it proved:** on test, Claude Code sessions on the parent's own subscription wrote a day with no API call for the writing: four short lessons, each tile's four layers and both children's cards.
   - Fresh sessions checked the facts.
   - The build's own code checks and the gate, on the API, passed every card.
@@ -288,5 +298,19 @@ Two kinds and no third: a planned stop the brief names, and an emergency stop of
     - The second look had no difference in all five pairs scored, and nothing wrong. The lessons passed at the first look.
   - **Tests:** 586; typecheck and build clean.
   - **Spent:** $1.92 of API money on test. Board row: *on hold*, waiting on the next release. Decisions in docs/08, "A Claude session writes one day, as a proof".
+- Brandon's own Claude writes the boys' days (1 Dec 2026, on `phase-4-wonder-wall`, pushed; *The family's own Claude writes the week*, `docs/author-live-slice.md`, report `docs/reports/2026-12-01-author-live.md`). The as-built is in docs/04: *How a Claude session writes a day*, *How the writing page is built*, *How the app writes its short lessons* and *How the Sunday build is built*.
+  - **The command:** `author:day:live` beside test's `author:day`.
+    - It reads its settings from the Quark it is pointed at.
+    - It starts at the first day not written and plans each tile (kept, from its lesson, whole, written again).
+    - It refuses a begun or live week, a start out of order, `--start` on live, and the coming week while the app works on it.
+    - It records its runs and its weeks as `author.day` audit rows (no child, no address).
+    - It names no child in its printout.
+  - **The page:** `/parent/writing`, any guardian, writes by the server to `author_settings` (migration `20261201000000_author_settings`).
+    - It has a calendar, the cutoff line, a day's API money from the gate's and the flag's settings (measured per setting with `author -- gate-cost`), and the last run.
+    - `/parent` has one new section with a line in words.
+  - **The app:** the lesson writer fires on Saturdays only. The Sunday build and the lesson writer carry the command's weeks, and a half-built day is filled by tile (`fill`).
+  - **The look:** the first touch passed. At the look, check 2 failed and fix round 1 replaced the sentences with a calendar and made one cost figure from the roles. Then `/wwc:release` at *Your look* (18:14).
+  - **Tests:** 607; typecheck and build clean.
+  - **Spent:** about $4.21 of API money on test. Board row: *on hold*, waiting on the next release, moved by the release. Decisions in docs/08, "Brandon's own Claude writes the boys' days".
 
 Success for version one: both boys use it unprompted 4+ days a week, sessions of 15+ minutes of real engagement, recall from three weeks earlier without hints, under 30 minutes a week of parent time.

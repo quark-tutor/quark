@@ -129,6 +129,8 @@ The first mixed build, day 1 of week 1 on 16 Oct 2026, put Egypt on the then car
 Built 23 and 30 Nov 2026 (`docs/week-without-hands-slice.md`, report `docs/reports/2026-11-23-week-without-hands.md`; the decisions are in docs/08, *The week builds with nobody's hands*). Proven on `quark-test` through the dev server. On Vercel from the release of 30 Nov 2026.
 
 - **Where it runs.** `/api/cron/lessons` has six `vercel.json` entries, each once a day: 1, 5 and 9, am and pm, Hawaii (`0 11`, `0 15`, `0 19`, `0 23`, `0 3` and `0 7` UTC). The route has the Sunday build's shape: `CRON_SECRET`, 403 off Vercel unless the target is test, and `maxDuration` 300. A firing starts no new try past 270 seconds (`FIRING_SECONDS`). A firing with nothing to write writes no row and spends nothing.
+  - **On Saturdays only, from 1 Dec 2026** (`docs/author-live-slice.md`; on Vercel from its release). The six entries are `0 11 * * 6`, `0 15 * * 6`, `0 19 * * 6`, `0 23 * * 6`, `0 3 * * 0` and `0 7 * * 0`: 1, 5 and 9 am and 1, 5 and 9 pm on Saturday, Hawaii (the last two are Sunday in UTC). `LESSON_HOURS` in `core/curation/writing.ts` holds the same hours, and a test holds the two together. **Decided (1 Dec 2026, in the live brief):** Brandon: "it's fine pausing the api writer until just saturdays to give us this week to get the new process up to speed". *Replaces* six firings every day (23 Nov).
+  - **It carries on the weeks Brandon's command started,** as its own (`ownThemes`: the command's `author.day` theme rows), and writes only the lessons they still lack.
 - **What it writes.** It writes for the week the next Sunday build makes (`nextWeek()`), and only what that week's tiles still lack (`weekSchedule()`'s gaps). Each round writes one lesson a tile, for that tile's next open day, so a lesson lands on the day it was written for. Nothing is written ahead of that week (Brandon: "not stock a big pantry"). From a Monday the firings aim at the Monday after, so a week already begun gets nothing from them.
 - **One lesson.** The code is `core/curation/lessons.ts` (pure, tested) and `lessons-job.ts` (the real deps). A lesson is written in five steps:
   1. **The ideas.** Three are asked for at a time (`core/prompts/lesson-ideas.md` v3). The call is given each tile's job, every title already in the plan, what the week already has, the subjects lately on the tile, and the open days' holidays and Hawaiʻi days.
@@ -165,33 +167,66 @@ Built 23 and 30 Nov 2026 (`docs/week-without-hands-slice.md`, report `docs/repor
 
 ## How a Claude session writes a day
 
-Built 1 Dec 2026, as a proof (`docs/author-proof-slice.md`, report `docs/reports/2026-12-01-author-proof.md`; the decisions are in docs/08, *A Claude session writes one day, as a proof*). It runs on `quark-test` only, and nothing is on live. The app's own lesson writer and the Sunday build are unchanged.
+Built 1 Dec 2026, as a proof (`docs/author-proof-slice.md`, report `docs/reports/2026-12-01-author-proof.md`; the decisions are in docs/08, *A Claude session writes one day, as a proof*). Pointed at the boys' Quark the same evening (`docs/author-live-slice.md`, report `docs/reports/2026-12-01-author-live.md`; the decisions are in docs/08, *Brandon's own Claude writes the boys' days*), with the page that sets what a run does (*How the writing page is built*, below).
 
-Claude Code sessions on the parent's own subscription write a day's short lessons, each tile's four layers and each child's cards. Fresh sessions check the facts. The build's own code and the gate, on the API as now, take it from there. The writing costs no API money.
+Claude Code sessions on the parent's own subscription write a day's short lessons, each tile's four layers and each child's cards. Fresh sessions check the facts. The build's own code and the gate, on the API as now, take it from there. The writing costs no API money; a day costs only its gate and item flags.
 
-**Where it runs.** On Brandon's PC, when he runs `npm run author:day`, never on a schedule or a hook.
-- It is test only: there is no `:live` twin, and the script refuses a live env file.
+**Where it runs.** On Brandon's PC, when he runs it, never on a schedule or a hook: `npm run author:day` writes into test, and `npm run author:day:live` into the boys' Quark. The measures' tools (`compare`, `check-api`, `pairs`, `planted`, `gate-cost`) run on test only.
 - Before any session starts, it prints:
-  - `Target: test`;
-  - the Claude account and plan, from `claude auth status`. It refuses unless the sign-in is `claude.ai`, the subscription;
-  - the days it will write, and the lessons and cards that makes;
-  - every role's model and effort.
-- `--plan` prints all of that and stops.
-- `--days N` writes N days from `--week` and `--day`, crossing into the next week after day 7.
+  - `Target: LIVE` or `Target: test`, and on live, on a line of its own: "THIS WRITES INTO THE BOYS' QUARK, THE LIVE COPY. Nothing reaches them until a guardian taps Looks good.";
+  - today, and where the writing stands, in words (*How the writing page is built*);
+  - the days it will write, each tile's plan, and the lessons and cards that makes, and what it leaves alone;
+  - about what the gate and the item flags will cost, on the models and efforts set for them;
+  - every role's model and effort, and where each was set ("the page", "the page: starting values, never saved", or "changed for this run");
+  - the Claude account and plan, from `claude auth status`. It refuses unless the sign-in is `claude.ai`, the subscription.
+- It names no child. `--plan` prints all of that and stops.
+- Its work folders hold the children's nicknames, so they stay outside the repository: `C:\Users\BrandonReisen\quark-author\`, and its `live\` folder for live runs.
 
-**The roles.** The defaults are in `author-settings.json` at the repository root. `--<role> model[:effort]` changes one role for a run (an alias such as `sonnet` and an effort from `low` to `max`, or `default`).
+**What a run writes, and where it starts** (1 Dec 2026, live):
+- **With no `--week` and `--day`,** a run starts at the first day not written, in the first week not begun that is not live.
+- **`--week N --day D`** start there instead. It is refused for a week that has begun, or is live or done, and when a day before it (from the first week not begun) is not written: the days are written in order, because a tile's next lesson lands on its earliest open day.
+- **`--days N`** (1 to 14; with none, the page's number) counts days from the start, crossing into the next week. `--start` is for test only.
+- **Each tile of a day** is one of four:
+  - kept, when it has its four layers and each child's four cards;
+  - written from its lesson, when it has a lesson, whoever wrote it, and nothing built;
+  - written whole (lesson, layers and cards), when it has no lesson yet;
+  - cleared and written again, when something is there but not all.
+- **A written day** is left alone, and a live week is never touched. Running it twice writes nothing twice: with the same `--week` and `--day` the second run writes nothing, and with none each run writes the next days not written.
+- **The import** is the build's own one-day path with `fill`: only the tiles the sessions wrote go in, and the day's whole tiles stay as they are (`buildWeek`'s `fill`, `deleteTile`). The days land in review exactly as the Sunday build's do, and the tap is a guardian's.
+- **A tile whose lesson no session can write** leaves a gap. The run builds that day's other tiles, then stops, saying why.
+- **The coming week is the app's while the app works on it:** on the Saturday before, from 1 am, while the week lacks a lesson; on the Sunday before, from 6 am to 10:30 pm. The run refuses at its start, or stops before its next day, saying so.
+- **The record.** Each run writes `audit_log` rows, action `author.day`: a start row, and a theme row for every week it writes into, so the Sunday build and the lesson writer carry that week on as their own. Its end row (`wrote`, `stopped` or `failed`) holds the days, the subscription's plan, the counts and the API money, with no child and no address.
+- **It stops** before its next day once past $25 of API money.
 
-| Role | What it is | Default |
+**The roles.** A guardian sets them on `/parent/writing`. The command reads them from the Quark it is pointed at, every run (`author_settings`, migration `20261201000000_author_settings`). With nothing saved, the starting values below apply. `--<role> model[:effort]` changes one role for a run: an alias such as `sonnet` or `fable`, and an effort from `low` to `max`, or `default`. `layer-check` was `chain-check`, and `--chain-check` still works.
+
+| Role | What it is | Starting value |
 |---|---|---|
 | `lessons` | a session: proposes ideas, finds open pictures and recordings, writes the day's short lessons | Opus 5.5, medium |
 | `lesson-check` | a fresh session: checks each lesson against its article and records | Sonnet 5.5, medium |
 | `layers` | a session for each tile: writes its four layers | Opus 5.5, medium |
-| `chain-check` | a fresh session: checks the day's layers by `ideas.md`'s own rule | Sonnet 5.5, medium |
+| `layer-check` | a fresh session: checks the day's layers by `ideas.md`'s own rule | Sonnet 5.5, medium |
 | `cards` | a session for each child and tile: writes that child's four cards | Sonnet 5.5, high |
 | `flag` | an API call for each new item, as `content:fetch` makes it | Opus 5.5, medium |
 | `gate` | an API call for each card: the policy gate | Opus 5.5, medium |
 
-The writers' defaults are the API's own calls' settings. Those calls send no effort, so each runs at its model's default: medium on Opus 5.5 and high on Sonnet 5.5. `core/model.ts` takes an `effort` option, which only the `flag` and `gate` roles here use.
+- **Models offered:** Opus 5.5, Sonnet 5.5, Haiku 5.5 and, for the five sessions only, Fable 5.2.
+- **Efforts offered:** the model's own, low, medium, high, xhigh and max. Every model offered takes all five (the Messages API reference in Claude Code's `claude-api` skill, cached 3 Nov 2026). The model's own is medium on Opus 5.5 and Haiku 5.5, and high on Sonnet 5.5 and Fable 5.2.
+
+The writers' starting values are the API's own calls' settings. Those calls send no effort, so each runs at its model's default: medium on Opus 5.5 and high on Sonnet 5.5. `core/model.ts` takes an `effort` option, which only the `flag` and `gate` roles here use.
+
+**What a day costs on the API, from the roles as set** (fix round 1, 1 Dec 2026). The page and the printout use one figure: `dayCost()` and `apiEstimate()` in `core/curation/author.ts`. Each names the model and effort it assumes for the gate and for the item flags.
+- **The gate's cost a card was measured** on test with `npm run author -- gate-cost --week 7 --day 2 --n 8`. It is about 4,560 tokens in at every setting, and out by setting:
+
+  | | low | medium | high | xhigh | max |
+  |---|---|---|---|---|---|
+  | Opus 5.5 | $0.0205 | $0.0241 | $0.0251 | $0.0281 | $0.1515 |
+  | Sonnet 5.5 | $0.0104 | $0.0104 | $0.0128 | $0.0156 | $0.0913 |
+  | Haiku 5.5 | $0.0005 | $0.0006 | $0.0007 | $0.0008 | $0.0053 |
+
+  Opus 5.5 at medium matches live's runs, $0.024 a card.
+- **The item flags** are $0.0125 a new lesson on Opus 5.5 at medium. On another setting they scale as the gate's call does (an assumption: the same kind of short reading call).
+- **A new day** of four tiles for two children: 32 cards and 4 lessons. That is about $0.82 on the starting values, and about $0.38 with the gate on Sonnet 5.5 at medium.
 
 **A session** (`scripts/author-session.ts`):
 - It is `claude -p` with the task on standard input, and these flags:
@@ -276,6 +311,37 @@ The writers' defaults are the API's own calls' settings. Those calls send no eff
   - *Replaces* stop 1's one day writer on Sonnet 5.5 at medium.
 - **Decided (1 Dec 2026, fix round): a chain is held to `ideas.md`'s own rule.** *Replaces* `session-check.md` v1, which held a chain to everything a lesson is held to. Lessons stay held to `lesson-check.md`.
 - **Decided (1 Dec 2026, fix round): Brandon sets every role's model and effort, and how many days.** The defaults are in one settings file, and every role is printed before any session starts. *Replaces* stop 1's fixed models and efforts.
+- **Decided (1 Dec 2026, in the live brief): a command Brandon runs when he chooses writes into the real Quark,** never a schedule or a hook (Brandon: "can we have this be a command I run when I choose to do it?"). *Replaces* "test only: there is no `:live` twin" (the proof).
+- **Decided (1 Dec 2026, in the live brief): he controls how much is written and every role's model and effort, now from the page.** The page starts from the values `author-settings.json` had. *Replaces* "the defaults are in one settings file" (the proof's fix round); the file is deleted.
+- **Decided (1 Dec 2026, in the live brief): he may write more than one week ahead.** The load on his subscription is not a limit to design around now.
+- **Decided (1 Dec 2026, in the live brief): the page's flag and gate settings are for the command's runs.** What the app's own Saturday writing and Sunday build run on is not changed.
+- **Decided (1 Dec 2026, in the live brief): nothing is written at the release; the first run on live is Brandon's.**
+- **Decided (1 Dec 2026, stop 1, Brandon's "go"):** with no `--week` a run starts at the first day not written; the days are written in order; a tile is kept, written from its lesson, written whole, or cleared and written again; the live printout names no child; `chain-check` is `layer-check`; the page is `/parent/writing`, *Writing the days*.
+- **Decided (1 Dec 2026, stop 1, question 2: "yes"): the command leaves the coming week to the app while the app works on it.** That is Saturday from 1 am while the week lacks a lesson, and Sunday from 6 am to 10:30 pm.
+- **Decided (1 Dec 2026, at go): Fable 5.2 is offered to the five sessions, and not to the item flag or the gate.** Brandon: "offer Fable 5.2 as a model for the five roles that run as sessions on the subscription, with whatever efforts it takes; leave it off the two API roles".
+- **Decided (1 Dec 2026, fix round 1): one figure for a day's API money, worked out from the gate's and the item flag's models and efforts,** measured per setting. *Replaces* stop 3's two figures: the page's $0.68, from the app's past builds, and the printout's fixed $0.82.
+
+## How the writing page is built
+
+Built 1 Dec 2026 (`docs/author-live-slice.md`, report `docs/reports/2026-12-01-author-live.md`). `/parent/writing`, titled *Writing the days*, is linked from `/parent` by one section after *Weeks*. Any guardian can read it and change it (rule 2). Nothing on it reaches a child, and it never shows or stores the Claude account's address.
+
+- **Where the writing stands** is a small calendar (`app/parent/writing/calendar.tsx`; `calendar()` in `core/curation/writing.ts`). It shows today's month, and each month after it up to the last day written or the diamond.
+  - A day whose cards are written is filled. A day with only some tiles written is filled lightly, and shows in the legend only when one is shown.
+  - A day not written is blank, and today is ringed. Days before today are greyed.
+  - A red diamond marks the day the app starts writing on its own. That is the Saturday before a week at 1 am, while the week lacks a short lesson, or else the Sunday before at 6 am (`deadlineFor()`).
+  - A short legend sits under it.
+- **Under the calendar, one line** names the cutoff's day and time and what the app's writing would cost (`cutoffLine`). An example: "◆ Saturday 5 December, 1 am: the app starts writing week 7 on its own, the 12 short lessons it still lacks, then from 6 am on Sunday 6 December each day not written. About $17 if you write none of it."
+  - The app's costs come from the family's own runs (`readCosts()` in `writing-db.ts`): a short lesson from its writer's rounds, and a day from `estimate()`.
+- **Then the cost of a day on your Claude,** from the gate's and the item flag's roles as saved (*How a Claude session writes a day*, above).
+- **Then the last run:** when, which days, on which plan, and what it spent on the API.
+- **The words stay** in `/parent`'s one line ("Days are written through Sunday 6 December. Week 7: write it before 1 am on Saturday 5 December, or the app will.") and at the top of every `--plan` (`standingLines()`).
+- **What a run does:** the days a run writes when given no number, and the seven roles. Each role has its line in plain words, a model and an effort.
+  - A save is checked on the server against what the command accepts (`savedFromForm()`).
+  - It is written by the server to `author_settings`, with an audit row `author.settings` that holds the settings and no child.
+  - The page says who last changed it, and when.
+- **To run it:** the command for the copy it runs on (`npm run author:day:live` on Vercel; `npm run author:day` on the laptop against test), and its `--plan` form, each with a Copy button.
+- **The data** is read on the server with the service role, scoped to the guardian's family. The weeks come from the one today falls in, as the Sunday build counts them. The first week not begun that is not wholly written has its short lessons counted by `prepareWeek()` (`readWriting()` in `core/curation/writing-db.ts`).
+- **Decided (1 Dec 2026, fix round 1): a small calendar, not sentences.** Brandon: "all the writing leaves room for misinterpretation. we should just have a small calendar. if cards are already written for a day it has one color on it, if they're not written it's blank. for the cutoff date where API writes automatically a diamond or something". *Replaces* stop 3's sentences on the page. `/parent`'s line and the printout keep their words.
 
 ## How the gate is built
 
@@ -316,6 +382,12 @@ Built 20 Oct 2026, phase 3 step 6 (`docs/looks-good-slice.md`; the decisions are
 - **Which week and which day.** `nextWeek()` in `core/curation/cron.ts` (pure): next Monday is the Monday after today where the family lives (04:00 UTC on a Monday is still Sunday in Hawaii). A theme the cron made for that Monday is gone on with; any other theme starting then or later is "already built" and left alone, never rebuilt; otherwise the week is the family's highest plan week plus one, however many Sundays were skipped. The cron's own themes are known by a `theme` row it writes the moment a theme is made, so a firing that stops after making one does not strand the week. The day is the earliest one that is not complete: exactly 20 ideas and, for each child, 20 cards and 20 questions. A day that is short is cleared and built again. So would be a day written twice, but since 17 Nov 2026 the database refuses a second copy of an idea or a card (*The lock*, below). A theme that is `live` or `done` is never touched.
 - **Refusals, before anything is spent.** In this order: another firing already working on the day; the week already built; a model name or the API key missing; no stretch holds the week, or the stretches are out of order (`stretchForWeek()`'s errors, naming the file to write; 8 Nov 2026); the library cannot fill the week (`weekSchedule()`'s error, naming the short slots); the gate cannot run (no rulebook, or a saved one older than the guardians' answers). Each ends the firing as a `refused` row. With no family, or two, the refusal is only the reply: `audit_log` needs a family to write to. **Since the 30 Nov 2026 release**, the two refusals for content are gone. A week no stretch holds is short lessons alone, and a library that cannot fill the day is written first (next).
 - **It writes what its day lacks (built 23 Nov 2026).** If the day a firing is about to build has a tile with no lesson, the firing first writes that day's missing lessons under the lesson writer's lock (*How the app writes its short lessons*, above). The writing is held to 100 seconds (`BUILD_AFTER_WRITING_SECONDS`), so the firing then builds the day if there is time; otherwise the next firing builds it. On test the seventh firing wrote one lesson and built its day in 230 seconds (30 Nov 2026). `/parent`'s Sunday line adds "; it wrote 1 short lesson first".
+- **It carries on a week Brandon's command started, and fills a half-built day by tile** (1 Dec 2026, `docs/author-live-slice.md`; on Vercel from its release).
+  - A theme the command wrote into has an `author.day` theme row, and `ownThemes` counts it. So `nextWeek()` goes on with it rather than calling it "already built".
+  - A day that is partial keeps its whole tiles. `tilesToFill()` in `cron.ts` names the tiles that are not whole, and the build fills only those (`fill`), each cleared first if anything is there. A count read without its tiles is still cleared and built whole.
+  - The end row names the tiles it built (`tiles`).
+  - A week Brandon wrote whole gets "all seven days of week N are built", and spends nothing.
+  - **Decided (1 Dec 2026, stop 1, question 1: "yes"):** a week the command started is finished by the app on Sunday, and only what Brandon did not write is paid for. *Replaces* "any other theme starting then or later is already built and left alone", for the command's weeks. It also replaces "a day that is short is cleared and built again", which now holds only for a count read without its tiles.
 - **The record.** One `audit_log` row (`week.cron`, no guardian) when a firing starts, one when it makes a theme, and one when it ends as `built`, `nothing`, `refused` or `failed`, linked by the start row's id. A failure's text goes through `faultText()` and then has every nickname taken out. A firing that spent also writes a `model_runs` row (`week:build`, one day), counted by `/parent/models`; a firing stopped by the time limit writes none, so the page undercounts it.
 - **The lock.** Vercel's delivery is best effort: a firing can be missed or delivered twice. Each firing writes its start row, then reads the start rows of the last ten minutes for the same week and day, and only the earliest that has not ended goes on (ties broken on the id); a firing that has ended holds nothing, so a hand retry after a failure is not kept waiting. After taking the lock it reads the day's counts again and builds nothing if another firing built it meanwhile. The lock stands in front of a duplicate delivery. Behind it, `buildWeek` refuses a day that already has ideas, and behind that the database itself refuses a second copy.
   - **The two unique indexes** (17 Nov 2026, migration `20261117000001_unique_ideas_cards`; `docs/unique-indexes-slice.md`, report `docs/reports/2026-11-17-unique-indexes.md`):

@@ -535,6 +535,40 @@ Brief: `docs/author-proof-slice.md` (*The family's own Claude writes the week*),
   - Brandon: "Check 1: the first five pairs, in order: =, =, =, =, =. "there is no difference between them now. i wouldn't pick one over the other on any of them". With five ties the API's card cannot reach six. Check 2: pass. "i briefly read through all 10, nothing jumps out as wrong"."
   - The first look's checks 2 and 3 stand, since the lessons were not changed.
 
+## Brandon's own Claude writes the boys' days: decided in the brief and the job (1 Dec 2026)
+
+Brief: `docs/author-live-slice.md` (*The family's own Claude writes the week*), on `phase-4-wonder-wall`; report `docs/reports/2026-12-01-author-live.md`. As built: docs/04, *How a Claude session writes a day*, *How the writing page is built*, *How the app writes its short lessons* and *How the Sunday build is built*. One migration, `20261201000000_author_settings`: on test by the workflow (run 46799134531), on live at the release's stop.
+
+- **Decided (1 Dec 2026, in the brief): the writing shifts off the API first; what cannot shift is tuned after.** Brandon: "shift off of API first, then tune what we can't shift".
+- **Decided (1 Dec 2026, in the brief): a command Brandon runs when he chooses, never a schedule or a hook.** Brandon: "can we have this be a command I run when I choose to do it?". *Replaces* the proof's "test only: there is no `:live` twin".
+- **Decided (1 Dec 2026, in the brief): he controls how much is written and every role's model and effort, now from a page.** Brandon: "I want a place that's clear, a page in the quark site, something, that gives me the ability to change agent models/efforts, change what running this means. Maybe we still have to go to code or powershell to run the NPM, but it should be able to take its settings from the parent app." *Replaces* the proof's `author-settings.json`, which is deleted; the page starts from its values.
+- **Decided (1 Dec 2026, in the brief): the page shows where the writing stands.** Brandon: "it should have some visibility (10 days are currently written, write more by December 5th or api will)".
+- **Decided (1 Dec 2026, in the brief): he may write more than one week ahead,** and the load on his subscription is not a limit to design around now.
+- **Decided (1 Dec 2026, in the brief): the approval stays once a week, for the whole week;** the tap is a guardian's (rule 5).
+- **Decided (1 Dec 2026, in the brief): the roles stay as the proof left them,** with the script as conductor.
+- **Decided (1 Dec 2026, in the brief): the page's flag and gate settings are for the command's runs.** What the app's own Saturday writing and Sunday build run on is not changed.
+- **Decided (1 Dec 2026, in the brief): the app's lesson writer fires on Saturdays only.** Brandon: "it's fine pausing the api writer until just saturdays to give us this week to get the new process up to speed". The hourly Sunday build stays as released. *Replaces* six firings every day (23 Nov).
+- **Decided (1 Dec 2026, in the brief): nothing is written at the release.** Brandon: "I dont want it writing anything at release in this slice."
+- **Decided (1 Dec 2026, 16:53, go at stop 1): the design.**
+  - The page is `/parent/writing`, *Writing the days*, linked from one new section on `/parent`.
+  - The settings are kept in `author_settings`, written by the server only. With no row saved, the starting values apply.
+  - On live, the command prints a LIVE line that cannot be missed. It refuses `--start`, a begun or live week, and the measures' tools.
+  - The live printout names no child.
+  - With no `--week`, a run starts at the first day not written, and the days are written in order.
+  - A tile is kept, written from its lesson, written whole, or cleared and written again.
+  - `chain-check` is `layer-check`.
+  - The release puts the migration on live, pushes `main` and runs only `author:day:live -- --plan`.
+- **Decided (1 Dec 2026, stop 1, question 1: "yes"): the Sunday build carries on a week the command started, and fills a half-built day by tile.** A theme the command writes into has an `author.day` theme row, which the Sunday build and the lesson writer count as their own. *Replaces* "any other theme starting then or later is already built and left alone", for the command's weeks. It also replaces "a day that is short is cleared and built again" for a count read with its tiles.
+- **Decided (1 Dec 2026, stop 1, question 2: "yes"): the command leaves the coming week to the app while the app works on it.** That is Saturday from 1 am while the week lacks a lesson, and Sunday from 6 am to 10:30 pm.
+- **Decided (1 Dec 2026, at go): Fable 5.2 for the five sessions, not the API roles.** Brandon: "offer Fable 5.2 as a model for the five roles that run as sessions on the subscription, with whatever efforts it takes; leave it off the two API roles". Every model offered takes all five efforts.
+- **Decided (1 Dec 2026, 17:10, the first touch): the page is the place.** Brandon: "the page is the place I meant, and it is good for the settings for a run". He also said: "it doesn't give any status for where we are pre-run. meaning how many days are currently saved, when we need to build more before API steps in". That was the standing lines, built next.
+- **Decided (1 Dec 2026, 17:58, the look, fix round 1): a small calendar, and one cost figure from the roles.**
+  - Brandon: "all the writing leaves room for misinterpretation. we should just have a small calendar. if cards are already written for a day it has one color on it, if they're not written it's blank. for the cutoff date where API writes automatically a diamond or something".
+  - A day's API money follows the gate's and the item flag's models and efforts, measured per setting.
+  - *Replaces* stop 3's sentences on the page, and its two cost figures ($0.68 and $0.82).
+  - `/parent`'s line and the printout keep their words.
+- **Decided (1 Dec 2026, 18:14, `/wwc:release` at *Your look*): the look passed** after fix round 1.
+
 ## How the tutor sounds: raised reviewing the first cards (15 Oct 2026)
 
 Brandon's review of the 14 Oct day 1 cards: a lot of words, one picture, and lines no human tutor would write. The worst was "Wren, you love art" on the listen card: it tells a child what he is instead of letting him see it for himself. Not a rule against definitional statements, which would bite later (calling a child a helper can be the right thing at the right moment). The question is the tutor's voice. Proposed as step 4d, after 2b, since a card that starts from a picture needs the picture.
