@@ -221,3 +221,39 @@ reply go to take all of these
 
 **Go (16:53).** Brandon: "go. Question 1: yes. Question 2: yes. One change: offer Fable 5.2 as a model for the five
 roles that run as sessions on the subscription, with whatever efforts it takes; leave it off the two API roles."
+
+## Stop 2: the first touch, on test (17:04)
+
+**Where the job stands.** The thinnest path is on test: the page sets what a run does, and the command reads it.
+- **The migration** `20261201000000_author_settings` is on test: the migrations run 46799134531 was green; the live job
+  skipped, as set.
+- **The page,** `/parent/writing`, titled *Writing the days*: the days a run writes, and the seven roles. Each role has
+  its line, a model and an effort. Fable 5.2 is offered to the five sessions and not to the item flag or the gate (your
+  change at go). It also shows the command, with Copy buttons. `/parent` has one new section, *Writing the days*, after
+  *Weeks*, with a link "Set what a run does".
+- **The command** reads the page's settings from the Quark it is pointed at, every run, and prints where each came from.
+  `--plan` now prints the Claude account too, and names no child. `author:day:live` exists; on live it prints "THIS
+  WRITES INTO THE BOYS' QUARK, THE LIVE COPY…" under `Target: LIVE`, and refuses the measures' tools.
+- **`author-settings.json` is deleted;** its starting values and lines are in `core/curation/author.ts`. `chain-check`
+  is now `layer-check`, and `--chain-check` still works.
+- **Tests:** 589, all passing; typecheck clean.
+
+**Checked by me** (the screenshots timed out twice, "Page.captureScreenshot timed out after 30000ms", once in a new tab
+and once in a fresh group, so the page was read by script):
+- The page reads as above, signed in as test's guardian, with "Never changed: these are the starting values."
+- I set Cards to Max and saved. The page said "Saved. The next run reads it." and kept Max, and `--plan` printed
+  `cards        Sonnet 5.5, effort max             (the page)`. I set it back to High and saved, and `--plan` printed High.
+- **Fixed along the way:** after a save, the form showed the old effort while the new one was saved (React resets a
+  form after its action). The form now keeps what was saved.
+
+**Still to build after this stop:** where the writing stands (the lines at the top), the first day not written as the
+default start, what "missing" means by tile, the Sunday build and lesson writer carrying your weeks, the Saturday
+schedule, the refusals, and my checks.
+
+**Your first touch.** The dev server on this laptop is running, against test. Use it for five minutes, then say what is
+wrong or surprising:
+- the page: http://localhost:3000/parent/writing
+- the printout, in PowerShell in the quark folder (or `!` in Claude Code): `npm run author:day -- --week 7 --day 2 --plan`.
+  For now it needs `--week` and `--day`; the first day not written becomes the default after this stop.
+
+Change a setting, save, and run the printout again. Is this the place you meant?
