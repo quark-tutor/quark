@@ -257,3 +257,153 @@ wrong or surprising:
   For now it needs `--week` and `--day`; the first day not written becomes the default after this stop.
 
 Change a setting, save, and run the printout again. Is this the place you meant?
+
+**The first touch, 17:10.** Brandon: "The first touch: the page is the place I meant, and it is good for the settings
+for a run. "it doesn't give any status for where we are pre-run. meaning how many days are currently saved, when we need
+to build more before API steps in". That is the standing lines at the top, still to build, as designed at stop 1. Go on
+to stop 3."
+
+## Stop 3: your look, on test (17:40)
+
+### Couldn't check
+
+- **The Sunday build carrying a week the command started, on test's database.** `cron:week` fires for the Monday after
+  today. On test that is 7 December, test's week 6, which is already built, so it cannot be aimed at test's week 7 without
+  moving dates. It is proven by tests instead: a half-built day keeps its whole tiles and gets only the rest, and the
+  command's theme rows count as the build's own. Week 7's theme on test now has its theme row (check 7).
+- **The app leaving the coming week to the command, and the reverse, at their real times** (a Saturday, a Sunday). Proven
+  by tests on the times: Saturday from 1 am while a lesson is missing, Sunday from 6 am to 10:30 pm.
+- **Anything on live.** `author:day:live -- --plan` and live's page are stop 4's, after the migration and the deploy.
+- **Pictures.** Four of five screenshots timed out: "Page.captureScreenshot timed out after 30000ms". One worked, in a
+  fresh group (`/parent/writing`, check 8). `/parent` was read by script. No picture is committed, since the repository
+  is public; the one picture is `C:\Users\BrandonReisen\quark-author\pictures\author-live\writing-page.jpg`.
+- **A tab of mine may still be open,** on test's `/parent`. Closing it was refused: "Tab 1775816772 is not in Claude's tab
+  group for this session."
+
+### What was done
+
+- **Where the writing stands** (your word at the first touch). It is at the top of `/parent/writing`, and in one line on
+  `/parent` under *Writing the days*, and at the top of every `--plan`. It shows:
+  - how far ahead the days are written, today included, and each week's state;
+  - the first week not begun that is not wholly written: its days and its short lessons;
+  - by when to write it, or the app does, and about what the app's writing would cost;
+  - what a day costs on your Claude;
+  - the last run: when, which days, on which plan, what it spent on the API.
+
+  The costs come from the family's own runs (`core/curation/writing.ts`, `writing-db.ts`).
+- **The command** (`scripts/author.mts`):
+  - With no `--week` and `--day`, it starts at the first day not written, in the first week not begun.
+  - It plans each tile: kept (whole), written from its lesson, written whole (no lesson yet), or cleared and written
+    again (half there). A written day is left alone, and a live week is never touched.
+  - It refuses, in plain words and with nothing spent:
+    - a begun or a live week;
+    - a start that leaves an earlier day not written;
+    - `--start` on live;
+    - the coming week while the app is working on it.
+  - It stops after a day whose tile got no lesson.
+  - It records each run (started, its weeks, how it ended) in `audit_log` as `author.day`: no child, no address.
+  - It records every week it writes into as its own, so the Sunday build and the lesson writer carry that week on.
+- **The build** fills a day by tile: `buildWeek`'s `fill` and `deleteTile`. The Sunday build uses it for a half-built
+  day: it keeps the day's whole tiles and builds the rest. The lesson writer and the Sunday build count the command's
+  weeks as their own (`ownThemes`).
+- **`vercel.json`:** the lesson writer fires on Saturdays only, at 1, 5 and 9 am and 1, 5 and 9 pm Hawaii
+  (`0 11 * * 6`, `0 15 * * 6`, `0 19 * * 6`, `0 23 * * 6`, `0 3 * * 0`, `0 7 * * 0`). The Sunday build's sixteen are
+  unchanged.
+- **For testing:** `npm run fixture -- clear-tile <week> <day> <slot>` deletes one tile of one day and keeps its lesson.
+- **Tests:** 606, all passing (17 new since stop 2). Typecheck and `npm run build` are clean. Lint shows only the two older
+  errors on record since 22 Oct (`app/parent/page.tsx`, `core/curation/cron.ts`).
+- **API money this job:** $1.03, all on test (the two writing runs: $0.84 and $0.19).
+
+### My checks
+
+1. **A setting saved on the page is read by the command.**
+   - Where: test's `/parent/writing`.
+   - Do: set Cards to Max, save, run `author:day -- --plan`; set it back to High, save, run again.
+   - See: "Saved. The next run reads it."; `cards        Sonnet 5.5, effort max             (the page)`, then High.
+   - **Pass** (stop 2).
+2. **A run with no `--week` writes the first day not written.**
+   - Where: test, with week 7 day 1 written (the proof's).
+   - Do: `npm run author:day`.
+   - See: "from the first day not written: Week 7 day 2, Tuesday 15 December", four tiles written whole, and the import
+     with every card passed.
+   - **Pass.**
+     - The printout said exactly that.
+     - It kept four lessons (the difference engine, the daguerreotype, the rattlesnake's rattle, stalactites).
+     - "Imported look, wonder, listen, then: 32 cards; held back by the card checks 0; the gate passed 32".
+     - It ran 18 sessions in 8.6 minutes, every one on the subscription, with 0 questions asked.
+     - API money: $0.84 (item flags $0.05, the gate $0.79).
+3. **An existing lesson is kept, and only the missing tile is written.**
+   - Where: test's week 7 day 2, after `fixture -- clear-tile 7 2 look`.
+   - Do: `author:day -- --week 7 --day 2 --plan`, then the run.
+   - See: "look (its lesson kept; layers and cards written from it); wonder (kept, already written); …", and only look
+     imported.
+   - **Pass.**
+     - The plan said exactly that: "1 tile of layers; 8 cards", about $0.19.
+     - The run: 4 sessions, 1.6 minutes, "Imported look: 8 cards; … the gate passed 8".
+     - The day holds 32 cards, all passed.
+4. **A second run changes nothing.**
+   - Do: the same command again.
+   - See: "left alone: already written" and "Nothing to write … nothing spent".
+   - **Pass,** word for word.
+5. **A built day is left alone.**
+   - Do: `author:day -- --week 6 --day 2 --plan` (test's week 6 is built, in review).
+   - See: "Nothing to write".
+   - **Pass.**
+6. **A start out of order is refused.**
+   - Do: `author:day -- --week 7 --day 4 --plan`, with day 2 not written.
+   - See: a refusal naming the day.
+   - **Pass:** "Refused: Day 2 of week 7 (Tuesday 15 December) is not written yet. The days are written in order, because
+     a tile's next lesson lands on its earliest open day. Leave out --week and --day to start there. No session started,
+     nothing written, nothing spent."
+7. **The run's record names no child and no address.**
+   - Do: `fixture -- audit 8`.
+   - See: `author.day` rows started, theme, wrote; `"plan":"max"`; counts and API money; no nickname or address.
+   - **Pass.** The theme row records test's week 7 as the command's.
+8. **The page says where the writing stands, true to test.**
+   - Where: test's `/parent/writing`.
+   - See:
+     - "No day is written from today on … The next written day is Monday 7 December" (test's weeks are a week later than
+       live's);
+     - "Week 7 (Monday 14 December to Sunday 20 December): days 1 and 2 written. 8 of its 28 short lessons are in.";
+     - "Write week 7 before 1 am on Saturday 12 December. …";
+     - "Last run: Tuesday 1 December at 5:34 pm, wrote day 2 of week 7 (Tuesday 15 December), on the Claude Max
+       subscription. API money $0.19: the gate $0.19, item flags $0.00."
+   - **Pass.** I fixed "days 1 to 2" to "days 1 and 2" first. Picture: `writing-page.jpg`.
+9. **`/parent` has the one new section, after *Weeks*, with the short line.**
+   - See: the order "Children | iPads | Our Family's Beliefs | Weeks | Writing the days | Pictures and recordings |
+     Models and costs | The trading boat | Coming next", and "No day is written from today on. Week 7: write it before
+     1 am on Saturday 12 December, or the app will."
+   - **Pass,** read by script.
+10. **The Saturday schedule's times.**
+    - Do: read `vercel.json`, and the test that holds it.
+    - See: six lesson entries, all Saturday in Hawaii (1, 5, 9, 13, 17, 21), and the sixteen Sunday entries unchanged.
+    - **Pass.**
+
+### Found, not built
+
+- The layers session for a theme's thread topic gets no earlier chains (`ideasPrompt(p.plan, slot, day, [])`). A week
+  with a theme would lose each day's carry-on from the day before. Every week since week 6 is short lessons alone.
+
+### What live's lines would read at the release
+
+As they would read on Friday 4 December, if week 7's lessons are all in by then (likely) and nothing is written:
+- "The boys have days written through Sunday 6 December: 3 days, today included. Week 6 is live."
+- "Week 7 (Monday 7 December to Sunday 13 December): no day written yet. All 28 of its short lessons are in."
+- "Write week 7's days before 6 am on Sunday 6 December. From then the app builds each day not written: about $1.64 a
+  day, $11 for the 7 days left." (The costs are live's own runs'.)
+
+### Your look
+
+About 8 minutes. The dev server on this laptop is running, against test.
+
+1. Open http://localhost:3000/parent/writing. Can you set every role's model and effort, and the days, the way you would
+   want? **Pass □ Fail □ — if fail, what you saw**
+2. Open http://localhost:3000/parent/writing. Do the lines under *Where the writing stands* tell you plainly how far ahead
+   the days are written, and by when you must write? On test they begin "No day is written from today on", because
+   test's weeks sit a week later than live's. **Pass □ Fail □ — if fail, what you saw**
+3. Run `npm run author:day -- --plan` in PowerShell in the quark folder, or open
+   `C:\Users\BrandonReisen\quark-author\plan-printout.txt`. Does it tell you plainly what the run will do, and as whom?
+   **Pass □ Fail □ — if fail, what you saw**
+
+At the last stop, type `/wwc:close` to close and hold, or `/wwc:release` to close and release (stop 4's table is in stop
+1, *The release*); either, typed clean, is your go for the look; name a failure without it.
