@@ -203,7 +203,7 @@ export function recordFacts(rows: RecordRows, today: string): Map<string, Lesson
     const noVerdict = atts.some((a) => !a.verdict && a.correct !== null); // an open question's answer has none by design
     const cannotTell: string[] = [];
     if (!answered && wallOpened) cannotTell.push("His wall was opened that day; whether he opened this card, Quark cannot tell.");
-    if (layers.some((l) => l.outcome === "handed_off" || l.outcome === "open")) cannotTell.push("What the person he was sent to said with him.");
+    if (layers.some((l) => l.outcome === "handed_off" || l.outcome === "open")) cannotTell.push("What was said with the person he was sent to, Quark does not record.");
     if (noVerdict) cannotTell.push("Before 1 Nov 2026 an answer was kept as right or not right by the word rule, with no verdict.");
     const theme = themes.get(themeId)!;
     const own = bandRow(topic, byKey, bandOf(rows.children.find((c) => c.id === childId)!.birth_month, today));

@@ -265,6 +265,7 @@ async function tieBatch(n: number, batch: TieLesson[]): Promise<BatchResult | nu
     let t = read();
     if ("problem" in t) {
       const what = t.problems ?? [t.problem];
+      write(join(base, `code-${round}.json`), JSON.stringify(what, null, 2));
       log(`  ${id}: code's checks found ${what.length}; the tie session fixes them.`);
       await go(`${id}-fix-code-${round}`, dir, `Code's checks found these in ties.json. Fix each, and write ties.json again in full:\n\n${what.map((w) => `- ${w}`).join("\n")}`, "record-tie.md", roles.tie, sessionId);
       t = read();
@@ -386,6 +387,7 @@ async function writeAccount(i: number): Promise<AccountResult | null> {
     let a = read();
     if ("problem" in a) {
       const what = a.problems ?? [a.problem];
+      write(join(base, `code-${round}.json`), JSON.stringify(what, null, 2));
       log(`  ${id}: code's checks found ${what.length}; the writer fixes them.`);
       await go(`${id}-fix-code-${round}`, dir, `Code's checks found these in account.json (lines numbered from 1). Fix each, and write account.json again in full:\n\n${what.map((w) => `- ${w}`).join("\n")}`, "record-account.md", roles.account, sessionId);
       a = read();

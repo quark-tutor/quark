@@ -122,7 +122,7 @@ describe("what a child has had, and what happened", () => {
     const f = recordFacts(rows(c, a), "2026-12-13").get(YOUNGER)![0];
     expect(f.layers.map((l) => l.outcome)).toEqual(["handed_off", "not_reached", "not_reached", "not_reached"]);
     expect(outcomeText(f.layers[0])).toBe("the 2 hints ran out, and he was sent to a person");
-    expect(f.cannotTell).toContain("What the person he was sent to said with him.");
+    expect(f.cannotTell).toContain("What was said with the person he was sent to, Quark does not record.");
   });
 
   it("left after hints, and an open question", () => {
