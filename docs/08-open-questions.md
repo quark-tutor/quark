@@ -775,3 +775,5 @@ Raised at the look of `docs/week-without-hands-slice.md` (report `docs/reports/2
 One line each, newest first: date, where, what happened, what was expected, file, size guess. No diagnosis.
 
 Reset on 1 December 2026: the 23 lines that stood here are in `docs/board-archive.md`.
+
+- 1 Dec 2026, a Listen card's credit line on test (week 7, Monday 14 December, the chaconne in Holst's First Suite in E-flat): it reads "w: Gustav HolstThe President's Own Marine Band, Composed in 1909". Expected: the composer and the players as separate names a parent can read, with no stray "w:". The API's writer passes the same line. `core/content/credit.ts`, `creditProblem()`. Small. (Written by the chat, from the author proof's report.)
