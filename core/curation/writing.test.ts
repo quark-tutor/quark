@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DayCount } from "./cron";
-import { appWorking, dayWritten, deadlineFor, MEASURED_COSTS, momentIn, standingLines, type DayState, type WeekView } from "./writing";
+import { appWorking, calendar, dayWritten, deadlineFor, MEASURED_COSTS, momentIn, standingLines, type DayState, type WeekView } from "./writing";
 
 const kids = ["c1", "c2"];
 const SLOTS = ["look", "wonder", "listen", "then"] as const;
@@ -57,7 +57,10 @@ describe("where the writing stands", () => {
     expect(s.deadline).toBe(
       "Write week 7 before 1 am on Saturday 5 December. From then the app writes the 12 short lessons it still lacks (about $0.48 each), and from 6 am on Sunday 6 December it builds each day not written (about $1.64 a day): about $17 if you write none of it.",
     );
-    expect(s.cost).toBe("A day written on your Claude costs about $0.82 of API money, for the gate and the item flags.");
+    expect(s.cutoff).toEqual({ date: "2026-12-05", hour: 1 });
+    expect(s.cutoffLine).toBe(
+      "◆ Saturday 5 December, 1 am: the app starts writing week 7 on its own, the 12 short lessons it still lacks, then from 6 am on Sunday 6 December each day not written. About $17 if you write none of it.",
+    );
     expect(s.last).toBe("Last run: none yet on this copy of Quark.");
     expect(s.short).toBe("Days are written through Sunday 6 December. Week 7: write it before 1 am on Saturday 5 December, or the app will.");
   });
@@ -66,7 +69,26 @@ describe("where the writing stands", () => {
     const s = standingLines({ now: tuesday, weeks: [week6, week7({ lessonsIn: 28, gaps: 0 })], costs: MEASURED_COSTS, last: null });
     expect(s.next).toBe("Week 7 (Monday 7 December to Sunday 13 December): no day written yet. All 28 of its short lessons are in.");
     expect(s.deadline).toBe("Write week 7's days before 6 am on Sunday 6 December. From then the app builds each day not written: about $1.64 a day, $11 for the 7 days left.");
+    expect(s.cutoff).toEqual({ date: "2026-12-06", hour: 6 });
+    expect(s.cutoffLine).toBe("◆ Sunday 6 December, 6 am: the app starts building week 7 on its own, each day not written: about $11 for the 7 days left.");
     expect(s.short).toMatch(/Week 7: write it before 6 am on Sunday 6 December, or the app will\.$/);
+  });
+
+  it("draws a small calendar: written days, half-written days, days not written, today and the cutoff (fix round 1)", () => {
+    const half = week7({ status: "generating", days: ["written", "written", "partial", "empty", "empty", "empty", "empty"] });
+    const s = standingLines({ now: tuesday, weeks: [week6, half], costs: MEASURED_COSTS, last: null });
+    const [december, ...more] = calendar({ now: tuesday, weeks: [week6, half], cutoff: s.cutoff });
+    expect(december.title).toBe("December 2026");
+    expect(more).toEqual([]); // nothing written or due in January
+    expect(december.rows[0].map((c) => c?.day ?? null)).toEqual([null, 1, 2, 3, 4, 5, 6]); // 1 December 2026 is a Tuesday; weeks run Monday first
+    const cell = (day: number) => december.rows.flat().find((c) => c?.day === day)!;
+    expect(cell(1)).toMatchObject({ state: "written", today: true, cutoff: false });
+    expect(cell(5)).toMatchObject({ state: "written", cutoff: true }); // Saturday 1 am: week 7 still lacks lessons
+    expect([7, 8, 9, 10].map((n) => cell(n).state)).toEqual(["written", "written", "partial", "empty"]);
+    expect(cell(31).state).toBe("empty");
+    const later = calendar({ now: { date: "2026-12-29", minutes: 600 }, weeks: [], cutoff: { date: "2027-01-02" } });
+    expect(later.map((m) => m.title)).toEqual(["December 2026", "January 2027"]);
+    expect(later[0].rows.flat().find((c) => c?.day === 28)!.state).toBe("past");
   });
 
   it("counts written days across weeks, names a half-written day, and moves to the next week once one is whole", () => {

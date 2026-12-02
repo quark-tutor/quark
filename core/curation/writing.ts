@@ -66,10 +66,11 @@ export type WeekView = {
 
 // --- Money ---
 
-// What a day costs on the API: written by the app (its lessons, then its build) or on your Claude (the gate and the
-// item flags). From the family's own runs where there are any; these are the measured fallbacks (docs/04).
-export type Costs = { lessonEach: number; appDay: number; ownDay: number };
-export const MEASURED_COSTS: Costs = { lessonEach: 0.48, appDay: 1.64, ownDay: 0.82 };
+// What the app's own writing costs on the API: a short lesson from its writer, a day from its build. From the family's
+// own runs where there are any; these are the measured fallbacks (docs/04). What a day costs on your Claude is worked
+// out from the gate's and the item flag's settings (core/curation/author.ts, dayCost), not from here.
+export type Costs = { lessonEach: number; appDay: number };
+export const MEASURED_COSTS: Costs = { lessonEach: 0.48, appDay: 1.64 };
 
 // --- The last run ---
 
@@ -99,11 +100,54 @@ const range = (days: number[]) => {
 const statusWords = (s: WeekView["status"]) => (s === "live" ? "live" : s === "review" ? "ready for you to read" : s === "done" ? "done" : "being written");
 const planWords = (p: string | null) => (p ? `the Claude ${p[0].toUpperCase()}${p.slice(1)} subscription` : "the subscription");
 
+// --- The calendar (fix round 1; Brandon, 1 Dec 2026: "we should just have a small calendar. if cards are already
+// written for a day it has one color on it, if they're not written it's blank. for the cutoff date where API writes
+// automatically a diamond or something") ---
+
+export type CalCell = { date: string; day: number; state: "past" | DayState; today: boolean; cutoff: boolean };
+export type CalMonth = { title: string; rows: (CalCell | null)[][] }; // weeks Monday first, as Quark's weeks run
+
+// Today's month, and each month after it up to the last day written or the cutoff, whichever is later.
+export function calendar(input: { now: Moment; weeks: WeekView[]; cutoff: { date: string } | null }): CalMonth[] {
+  const today = input.now.date;
+  const stateOf = (date: string): CalCell["state"] => {
+    if (date < today) return "past";
+    const w = input.weeks.find((x) => x.start <= date && date < addDays(x.start, 7));
+    if (!w || w.status === null) return "empty";
+    return w.days[(d(date).getTime() - d(w.start).getTime()) / 86_400_000];
+  };
+  const marked = input.weeks.flatMap((w) => (w.status === null ? [] : w.days.flatMap((st, i) => (st !== "empty" ? [addDays(w.start, i)] : []))));
+  const last = [today, input.cutoff?.date ?? today, ...marked].sort().at(-1)!;
+  const months: CalMonth[] = [];
+  let y = d(today).getUTCFullYear();
+  let m = d(today).getUTCMonth();
+  while (y * 12 + m <= d(last).getUTCFullYear() * 12 + d(last).getUTCMonth()) {
+    const first = new Date(Date.UTC(y, m, 1));
+    const daysIn = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    const cells: (CalCell | null)[] = Array((first.getUTCDay() + 6) % 7).fill(null);
+    for (let day = 1; day <= daysIn; day++) {
+      const date = new Date(Date.UTC(y, m, day)).toISOString().slice(0, 10);
+      cells.push({ date, day, state: stateOf(date), today: date === today, cutoff: date === input.cutoff?.date });
+    }
+    while (cells.length % 7) cells.push(null);
+    const rows: (CalCell | null)[][] = [];
+    for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
+    months.push({ title: `${MONTHS[m]} ${y}`, rows });
+    m += 1;
+    if (m === 12) {
+      m = 0;
+      y += 1;
+    }
+  }
+  return months;
+}
+
 export type Standing = {
   ahead: string; // how far ahead the days are written
   next: string | null; // the first week not begun and not wholly written
   deadline: string | null; // by when, or the app writes it, and about what that costs
-  cost: string; // a day on your Claude
+  cutoff: { date: string; hour: number } | null; // the day the app starts writing on its own: the calendar's diamond
+  cutoffLine: string; // the one line under the calendar
   last: string; // the last run
   short: string; // the one line /parent shows
   target: WeekView | null;
@@ -139,6 +183,8 @@ export function standingLines(input: { now: Moment; weeks: WeekView[]; costs: Co
   const target = weeks.find((w) => w.start > today && w.status !== "live" && w.status !== "done" && w.days.some((s) => s !== "written")) ?? null;
   let next: string | null = null;
   let deadline: string | null = null;
+  let cutoff: { date: string; hour: number } | null = null;
+  let cutoffLine = "Every week not begun is written: the app has nothing to write on its own.";
   if (target) {
     const written = target.days.flatMap((s, i) => (s === "written" ? [i + 1] : []));
     const partial = target.days.flatMap((s, i) => (s === "partial" ? [i + 1] : []));
@@ -156,6 +202,23 @@ export function standingLines(input: { now: Moment; weeks: WeekView[]; costs: Co
     const working = appWorking(target.start, gaps > 0, now);
     const sunday = addDays(target.start, -1);
     const passed = today > due.date || (today === due.date && now.minutes >= due.hour * 60);
+    // The calendar's diamond and its line (fix round 1): the day and time the app starts writing on its own.
+    const sundayLeft = left * costs.appDay;
+    if (!working && today === sunday && now.minutes >= APP_DONE_MINUTES) {
+      cutoffLine = `Sunday's build is over, and week ${target.week} still has ${plural(left, "day")} not written. The command can write ${left === 1 ? "it" : "them"} now, before Monday.`;
+    } else if (working) {
+      cutoff = { date: today, hour: now.minutes >= SUNDAY_HOURS[0] * 60 && today === sunday ? SUNDAY_HOURS[0] : LESSON_HOURS[0] };
+      cutoffLine = `◆ Today: the app is writing week ${target.week} on its own now, until about 10:30 pm.`;
+    } else if (passed && today < target.start) {
+      cutoff = { date: sunday, hour: SUNDAY_HOURS[0] };
+      cutoffLine = `◆ ${dayWords(sunday)}, 6 am: the app builds each day of week ${target.week} not written, on its own: about ${money(sundayLeft)} for the ${plural(left, "day")} left.`;
+    } else if (due.by === "lessons") {
+      cutoff = { date: due.date, hour: due.hour };
+      cutoffLine = `◆ ${dayWords(due.date)}, 1 am: the app starts writing week ${target.week} on its own, the ${plural(gaps, "short lesson")} it still lacks, then from 6 am on ${dayWords(sunday)} each day not written. About ${money(appCost)} if you write none of it.`;
+    } else {
+      cutoff = { date: due.date, hour: due.hour };
+      cutoffLine = `◆ ${dayWords(due.date)}, 6 am: the app starts building week ${target.week} on its own, each day not written: about ${money(appCost)} for the ${plural(left, "day")} left.`;
+    }
     if (!working && today === sunday && now.minutes >= APP_DONE_MINUTES) {
       deadline = `Sunday's build is over, and week ${target.week} still has ${plural(left, "day")} not written. The command can write ${left === 1 ? "it" : "them"} now, before Monday.`;
     } else if (working) {
@@ -168,8 +231,6 @@ export function standingLines(input: { now: Moment; weeks: WeekView[]; costs: Co
       deadline = `Write week ${target.week}'s days before 6 am on ${dayWords(sunday)}. From then the app builds each day not written: about ${money(costs.appDay)} a day, ${money(appCost)} for the ${plural(left, "day")} left.`;
     }
   }
-  const cost = `A day written on your Claude costs about ${money(costs.ownDay)} of API money, for the gate and the item flags.`;
-
   let lastLine = "Last run: none yet on this copy of Quark.";
   if (last) {
     const at = new Date(last.at).toLocaleString("en-US", { timeZone: "Pacific/Honolulu", hour: "numeric", minute: "2-digit" }).toLowerCase();
@@ -192,5 +253,5 @@ export function standingLines(input: { now: Moment; weeks: WeekView[]; costs: Co
       : `Week ${target.week}: write it before ${hourWords(due.hour)} on ${dayWords(due.date)}, or the app will.`;
   }
   const short = `${through ? `Days are written through ${dayWords(through)}.` : "No day is written from today on."} ${shortNext}`;
-  return { ahead, next, deadline, cost, last: lastLine, short, target };
+  return { ahead, next, deadline, cutoff, cutoffLine, last: lastLine, short, target };
 }

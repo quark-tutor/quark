@@ -12,6 +12,7 @@
 //   npm run author -- check-api --week 6 --day 7      The chain fact-check on the API's own layers for a built day.
 //   npm run author -- pairs --run <compare folder> [--seed n]      Ten blind pairs from a compare run.
 //   npm run author -- planted --set <folder> [--check model[:effort]]      A fact-checker on planted errors.
+//   npm run author -- gate-cost --week 7 --day 2 [--n 8]      The gate on n built cards at each model and effort, in memory.
 //
 // Every role's model and effort (set on /parent/writing, changed for one run by --<role>) is printed before
 // any session starts (Brandon, 1 Dec 2026: "the # of cards, and the agent model and effort level are controlled by me
@@ -34,8 +35,10 @@ import {
   cardsFrom,
   chainFrom,
   daysToWrite,
+  EFFORTS,
+  modelsFor,
   firstOpenDay,
-  GATE_PER_CARD,
+  gatePerCard,
   lessonProblems,
   lessonVerdict,
   parseSetting,
@@ -103,6 +106,7 @@ const { values: args, positionals } = parseArgs({
     set: { type: "string" },
     seed: { type: "string" },
     check: { type: "string" },
+    n: { type: "string" },
     ...Object.fromEntries([...ROLES, ...Object.keys(ROLE_ALIASES)].map((r) => [r, { type: "string" as const }])),
   },
 });
@@ -624,7 +628,7 @@ async function dayCommand() {
   log(`\nThis run writes ${days.length === 1 ? "1 day" : `${days.length} days`} (${SOURCE_TEXT[settings.daysFrom]}), ${asked ? `from week ${start.week} day ${start.day}` : "from the first day not written"}:`);
   for (const x of planned) log(`  Week ${x.week} day ${x.day}, ${dayWords(x.date)}: ${x.leave ?? tileList(x.tiles)}.`);
   log(`In all: ${lessons} short ${lessons === 1 ? "lesson" : "lessons"} to write and ${kept} kept; ${toWrite.length} ${toWrite.length === 1 ? "tile" : "tiles"} of layers; ${cards} cards for ${childIds.length} children.`);
-  log(`API money, about $${apiEstimate(cards, lessons).toFixed(2)}: the gate on ${cards} cards (about $${GATE_PER_CARD} each) and the item flags on ${lessons} new ${lessons === 1 ? "lesson" : "lessons"}. A run stops before its next day once past $${RUN_LINE}.`);
+  log(`API money, about $${apiEstimate(cards, lessons, roles.gate, roles.flag).toFixed(2)}: the gate on ${cards} cards at about $${gatePerCard(roles.gate).toFixed(4)} each (${settingText(roles.gate)}) and the item flags on ${lessons} new ${lessons === 1 ? "lesson" : "lessons"} (${settingText(roles.flag)}). A run stops before its next day once past $${RUN_LINE}.`);
   printRoles();
   account();
 
@@ -923,6 +927,46 @@ async function plantedCommand() {
   }
 }
 
+// What the gate costs a card at each model and effort the page offers it (docs/author-live-slice.md, fix round 1:
+// "what a day costs on the API follows the models and efforts set for the item flag and the gate"). The gate runs in
+// memory on a built day's own cards, at every setting in turn; nothing is written to the database. Tokens in and out per
+// card, by setting, go into core/curation/author.ts's GATE_CARD_TOKENS.
+async function gateCostCommand() {
+  const week = Number(args.week);
+  const day = Number(args.day);
+  if (!Number.isInteger(week) || !Number.isInteger(day)) throw new Error("npm run author -- gate-cost --week 7 --day 2 [--n 8]");
+  const n = Number(args.n ?? 8);
+  const p = await prepareWeek(db, { week });
+  if (!p.existing) throw new Error(`Week ${week} is not built.`);
+  const date = addDays(p.start, day - 1);
+  const rows = (await db.from("cards").select("id, child_id, slot, layer, body, ideas(topic_id)").eq("theme_id", p.existing.id).eq("day", date).order("slot").order("layer")).data as unknown as { id: string; child_id: string; slot: DaySlot; layer: number; body: CardBody; ideas: { topic_id: string } }[];
+  // Every layer and both children, spread over the tiles: the first n in turn.
+  const picked = rows.filter((_, i) => i % Math.max(1, Math.floor(rows.length / n)) === 0).slice(0, n);
+  const cards: GateCard[] = picked.map((c) => {
+    const topic = p.topicById.get(c.ideas.topic_id);
+    return { id: c.id, childId: c.child_id, label: `${date} ${c.slot}, layer ${c.layer}`, policy: "pending", notes: null, body: c.body, subjects: topic?.valuesPoints ?? [], perspective: topic?.perspective ?? null };
+  });
+  const setup = await roleGate(p.family.id);
+  log(`The gate on ${cards.length} of week ${week} day ${day}'s cards, at each model and effort offered (nothing written):`);
+  const out: { model: string; effort: string; calls: number; input: number; output: number; perCard: number }[] = [];
+  for (const m of modelsFor("gate")) {
+    for (const effort of EFFORTS.filter((e) => e !== "default")) {
+      const meter = makeMeter();
+      await gateInMemory({ ...setup, model: m.id }, cards, roleComplete({ name: "gate", model: m.id, effort }, meter));
+      const u = meter.usage().filter((x) => x.model === m.id);
+      const calls = u.reduce((a, x) => a + x.calls, 0);
+      const input = u.reduce((a, x) => a + x.input, 0);
+      const output = u.reduce((a, x) => a + x.output, 0);
+      const cost = runRow("gate", meter.usage(), { ok: true, startedAt: new Date() }).cost ?? 0;
+      out.push({ model: m.id, effort, calls, input: Math.round(input / Math.max(1, calls)), output: Math.round(output / Math.max(1, calls)), perCard: cost / Math.max(1, calls) });
+      log(`  ${m.name.padEnd(11)} ${effort.padEnd(7)} ${calls} calls, ${Math.round(input / Math.max(1, calls))} in and ${Math.round(output / Math.max(1, calls))} out a card, ${(cost / Math.max(1, calls)).toFixed(4)} a card`);
+    }
+  }
+  const file = join(ROOT, `gate-cost-${stamp()}.json`);
+  write(file, JSON.stringify({ week, day, date, cards: cards.length, out }, null, 2));
+  log(`Record: ${file}`);
+}
+
 if (command === "day") {
   // A refusal before any session starts is said in plain words, with no stack: nothing was written or spent.
   await dayCommand().catch((e) => {
@@ -936,4 +980,5 @@ else if (command === "compare") await compareCommand();
 else if (command === "pairs") pairsCommand();
 else if (command === "planted") await plantedCommand();
 else if (command === "check-api") await checkApiCommand();
-else throw new Error(`No command "${command}": day, compare, check-api, pairs or planted.`);
+else if (command === "gate-cost") await gateCostCommand();
+else throw new Error(`No command "${command}": day, compare, check-api, pairs, planted or gate-cost.`);

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { apiEstimate, firstOpenDay, startProblem, tilePlan, AUTHOR_DEFAULTS, cardProblemsText, cardsFrom, chainFrom, daysToWrite, ideaProblems, lessonProblems, lessonVerdict, modelsFor, parseSetting, pickPairs, readCheck, readSettings, ROLE_INFO, ROLES, savedFromForm, seeded, settingText, type FoundFile, type PairKey } from "./author";
+import { apiEstimate, dayCost, firstOpenDay, gatePerCard, startProblem, tilePlan, AUTHOR_DEFAULTS, cardProblemsText, cardsFrom, chainFrom, daysToWrite, ideaProblems, lessonProblems, lessonVerdict, modelsFor, parseSetting, pickPairs, readCheck, readSettings, ROLE_INFO, ROLES, savedFromForm, seeded, settingText, type FoundFile, type PairKey } from "./author";
 import { sessionSystem } from "./author-system";
 import { cardHead, cardPrompt, type CardContext } from "./cards";
 import { lessonIdeasData, lessonTileData, usedData } from "./lessons-job";
@@ -317,8 +317,18 @@ describe("what a run writes and where it starts (docs/author-live-slice.md)", ()
     expect(startProblem([w6, w7(), w8], today, { week: 12, day: 1 })).toMatch(/^Week 12 is not one this copy of Quark can write/);
   });
 
-  it("estimates a run's API money: the gate on each card, the item flags on each new lesson", () => {
-    expect(apiEstimate(32, 4)).toBeCloseTo(0.818, 3);
-    expect(apiEstimate(32 * 7, 28)).toBeCloseTo(5.726, 3);
+  it("works out a run's API money from the gate's and the item flag's models and efforts as set (fix round 1)", () => {
+    const opus = { model: "claude-opus-5-5", effort: "medium" as const };
+    const sonnet = { model: "claude-sonnet-5-5", effort: "medium" as const };
+    expect(gatePerCard(opus)).toBeCloseTo(0.0241, 4); // measured on test, 1 Dec 2026; live's runs: $0.024
+    expect(gatePerCard({ model: "claude-opus-5-5", effort: "default" })).toBe(gatePerCard(opus)); // Opus 5.5's own is medium
+    expect(gatePerCard(sonnet)).toBeCloseTo(0.0104, 4);
+    expect(gatePerCard({ model: "claude-sonnet-5-5", effort: "default" })).toBeCloseTo(0.0128, 4); // Sonnet 5.5's own is high
+    expect(gatePerCard({ model: "claude-opus-5-5", effort: "max" })).toBeCloseTo(0.1514, 3);
+    expect(apiEstimate(32, 4, opus, opus)).toBeCloseTo(0.82, 2);
+    expect(apiEstimate(32, 4, sonnet, opus)).toBeCloseTo(0.38, 2); // the gate on Sonnet 5.5: the figure moves with it
+    const day = dayCost({ gate: sonnet, flag: opus }, 4, 2);
+    expect(day.cost).toBe(apiEstimate(32, 4, sonnet, opus));
+    expect(day.line).toBe("A day written on your Claude costs about $0.38 of API money: the gate on 32 cards (Sonnet 5.5, effort medium) and the item flags on 4 new lessons (Opus 5.5, effort medium).");
   });
 });

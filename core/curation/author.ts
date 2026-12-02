@@ -227,11 +227,50 @@ export function startProblem(weeks: WeekLike[], today: string, at: { week: numbe
   return null;
 }
 
-// What a run's API money comes to, about: the gate on every card it writes, and the item flags on its new lessons
-// (measured: the gate $0.024 a card on live, 20 Oct to 30 Nov 2026; item flags $0.05 for four lessons, 1 Dec 2026).
-export const GATE_PER_CARD = 0.024;
-export const FLAGS_PER_LESSON = 0.0125;
-export const apiEstimate = (cards: number, lessons: number) => cards * GATE_PER_CARD + lessons * FLAGS_PER_LESSON;
+// What a run's API money comes to, about: the gate on every card it writes, and the item flags on its new lessons, each
+// on the model and effort set for it (Brandon, 1 Dec 2026, fix round 1: "what a day costs on the API follows the models
+// and efforts set for the item flag and the gate … one figure, worked out from the roles as set"). The page and the
+// printout both use dayCost() and apiEstimate(), so they show the same figure.
+//
+// The gate's tokens a card, measured on test on 1 Dec 2026 (`npm run author -- gate-cost --week 7 --day 2 --n 8`: eight
+// of a written day's cards, both children, every layer, at each setting): about 4,560 in at every setting, and out as
+// below. Opus 5.5 at medium came to $0.0241 a card, as live's runs have ($0.024, 20 Oct to 30 Nov 2026).
+const GATE_IN = 4560;
+const GATE_OUT: Readonly<Record<string, Readonly<Record<Exclude<Effort, "default">, number>>>> = {
+  "claude-opus-5-5": { low: 113, medium: 295, high: 343, xhigh: 494, max: 6661 },
+  "claude-sonnet-5-5": { low: 131, medium: 128, high: 369, xhigh: 647, max: 8220 },
+  "claude-haiku-5-5": { low: 139, medium: 330, high: 463, xhigh: 674, max: 9788 },
+};
+// Dollars per million tokens (core/prices.ts's, as checked; restated here so this file stays free of the app's imports).
+const PRICE: Readonly<Record<string, { input: number; output: number }>> = {
+  "claude-opus-5-5": { input: 4, output: 20 },
+  "claude-sonnet-5-5": { input: 2, output: 10 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
+};
+const ownEffort = (model: string, effort: Effort): Exclude<Effort, "default"> => (effort === "default" ? (MODELS.find((m) => m.id === model)?.ownEffort ?? "medium") : effort);
+// One gate call's money on a setting.
+export function gatePerCard(s: Pick<Setting, "model" | "effort">): number {
+  const price = PRICE[s.model] ?? PRICE["claude-opus-5-5"];
+  const out = (GATE_OUT[s.model] ?? GATE_OUT["claude-opus-5-5"])[ownEffort(s.model, s.effort)];
+  return (GATE_IN * price.input + out * price.output) / 1e6;
+}
+// The item flags on one new lesson: $0.0125 measured on Opus 5.5 at medium (1 Dec 2026, $0.05 for four lessons), and
+// on any other setting in the same proportion as the gate's call, which is the same kind of short reading call.
+export function flagsPerLesson(s: Pick<Setting, "model" | "effort">): number {
+  return 0.0125 * (gatePerCard(s) / gatePerCard({ model: "claude-opus-5-5", effort: "medium" }));
+}
+export const apiEstimate = (cards: number, lessons: number, gate: Pick<Setting, "model" | "effort">, flag: Pick<Setting, "model" | "effort">) => cards * gatePerCard(gate) + lessons * flagsPerLesson(flag);
+// A day written on your Claude: every tile's four cards for each child, and a new lesson on each tile.
+export function dayCost(roles: Pick<Record<Role, Pick<Setting, "model" | "effort">>, "gate" | "flag">, tiles: number, children: number): { cost: number; cards: number; lessons: number; line: string } {
+  const cards = tiles * 4 * children;
+  const cost = apiEstimate(cards, tiles, roles.gate, roles.flag);
+  return {
+    cost,
+    cards,
+    lessons: tiles,
+    line: `A day written on your Claude costs about $${cost.toFixed(2)} of API money: the gate on ${cards} cards (${settingText(roles.gate)}) and the item flags on ${tiles} new lessons (${settingText(roles.flag)}).`,
+  };
+}
 
 // --- What a lesson session hands back ---
 

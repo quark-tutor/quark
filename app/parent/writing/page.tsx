@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { AUTHOR_DEFAULTS, DAYS_MAX, EFFORTS, modelsFor, ROLE_INFO, ROLES, settingText, type Effort } from "@/core/curation/author";
+import { AUTHOR_DEFAULTS, dayCost, DAYS_MAX, EFFORTS, modelsFor, readSettings, ROLE_INFO, ROLES, settingText, type Effort } from "@/core/curation/author";
 import { readSaved } from "@/core/curation/author-db";
-import { standingLines } from "@/core/curation/writing";
+import { calendar, standingLines, type CalMonth } from "@/core/curation/writing";
 import { readWriting } from "@/core/curation/writing-db";
 import { requireGuardian } from "@/lib/guardian";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { WritingCalendar } from "./calendar";
 import { CopyCommand } from "./copy-command";
 import { WritingForm } from "./writing-form";
 import styles from "./writing.module.css";
@@ -51,10 +52,18 @@ async function Writing() {
   if (family.error) throw family.error;
   // Where the writing stands, read on the server with the service role, scoped to this guardian's family: the plan and
   // the week's lessons are read as the build reads them (core/curation/writing-db.ts).
+  // Shown as a small calendar (fix round 1), the one line under it, a day's cost from the gate's and the item flag's
+  // settings as saved, and the last run.
   let standing: ReturnType<typeof standingLines> | null = null;
+  let months: CalMonth[] = [];
+  let cost: string | null = null;
   let standingError: string | null = null;
   try {
-    standing = standingLines(await readWriting(createAdminClient(), { id: family.data.id, timezone: family.data.timezone ?? "Pacific/Honolulu" }));
+    const data = await readWriting(createAdminClient(), { id: family.data.id, timezone: family.data.timezone ?? "Pacific/Honolulu" });
+    standing = standingLines(data);
+    months = calendar({ now: data.now, weeks: data.weeks, cutoff: standing.cutoff });
+    const tiles = standing.target?.tiles ?? data.weeks.at(-1)?.tiles ?? 4;
+    cost = dayCost(readSettings(saved).roles, tiles, data.childIds.length).line;
   } catch (e) {
     standingError = e instanceof Error ? e.message : String(e);
   }
@@ -79,13 +88,21 @@ async function Writing() {
       <section className={styles.section}>
         <h2>Where the writing stands</h2>
         {standing ? (
-          <ul className={styles.standing}>
-            <li>{standing.ahead}</li>
-            {standing.next ? <li>{standing.next}</li> : null}
-            {standing.deadline ? <li>{standing.deadline}</li> : null}
-            <li>{standing.cost}</li>
-            <li>{standing.last}</li>
-          </ul>
+          <>
+            <WritingCalendar months={months} />
+            <p className={styles.line2}>
+              {standing.cutoffLine.startsWith("◆") ? (
+                <>
+                  <span className={styles.diamondInline}>◆</span>
+                  {standing.cutoffLine.slice(1)}
+                </>
+              ) : (
+                standing.cutoffLine
+              )}
+            </p>
+            <p className={styles.line2}>{cost}</p>
+            <p className={[styles.line2, styles.muted].join(" ")}>{standing.last}</p>
+          </>
         ) : (
           <p className={styles.error}>Couldn&rsquo;t read where the writing stands: {standingError}</p>
         )}

@@ -78,8 +78,8 @@ export async function readWeeks(db: SupabaseClient, family: { id: string; timezo
   return { weeks, childIds };
 }
 
-// What a day costs on the API, from the family's own runs: a short lesson from the app's writer's rounds, a day of the
-// app's build from estimate(), and a day on your Claude from the gate's part of it and the item flags.
+// What the app's own writing costs on the API, from the family's own runs: a short lesson from the app's writer's
+// rounds, and a day of the app's build from estimate().
 export async function readCosts(db: SupabaseClient, familyId: string, children: number): Promise<Costs> {
   const [runs, rounds] = await Promise.all([
     db.from("model_runs").select("kind, ok, days, children, models, finished_at").eq("family_id", familyId).order("finished_at", { ascending: false }).limit(60),
@@ -92,7 +92,6 @@ export async function readCosts(db: SupabaseClient, familyId: string, children: 
   return {
     lessonEach: lessons >= 4 ? spent / lessons : MEASURED_COSTS.lessonEach,
     appDay: e ? e.week / 7 : MEASURED_COSTS.appDay,
-    ownDay: e && e.gatePerChildDay ? e.gatePerChildDay * children + 0.05 : MEASURED_COSTS.ownDay,
   };
 }
 

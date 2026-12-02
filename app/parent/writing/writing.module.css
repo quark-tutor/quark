@@ -165,3 +165,114 @@
   background: transparent;
   color: inherit;
 }
+
+/* The calendar (fix round 1): written days filled, days not written blank, today ringed, the cutoff a diamond. */
+.calendar {
+  margin-bottom: 14px;
+}
+
+.months {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+}
+
+.month {
+  border-collapse: separate;
+  border-spacing: 4px;
+}
+
+.month caption {
+  text-align: left;
+  font-weight: 700;
+  padding: 0 4px 4px;
+}
+
+.month th {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.cell {
+  position: relative;
+  width: 36px;
+  height: 32px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.written {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.partial {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.empty {
+  background: var(--surface);
+}
+
+.past {
+  border-color: transparent;
+  color: var(--muted);
+  opacity: 0.5;
+}
+
+.today {
+  box-shadow: 0 0 0 2px var(--ink, #1d1d1b);
+}
+
+.diamond {
+  position: absolute;
+  top: -9px;
+  right: -7px;
+  font-size: 1.05rem;
+  line-height: 1;
+  color: var(--danger);
+  text-shadow: 0 0 2px var(--surface), 0 0 2px var(--surface);
+}
+
+.diamondInline {
+  color: var(--danger);
+}
+
+.legend .diamond {
+  position: static;
+}
+
+.legend {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.key {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.line2 {
+  margin: 6px 0 0;
+}
