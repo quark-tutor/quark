@@ -99,7 +99,12 @@ Two kinds and no third: a planned stop the brief names, and an emergency stop of
   - It was drafted and checked by Claude sessions on the subscription (`npm run agenda -- pages | draft | status`), with no API money.
   - `/parent/agenda` (*The agenda*) lets any guardian read it, set an entry aside (brought back only by whoever set it aside), mark one, change one and add their own, each in the audit log.
   - The lesson writer is unchanged. The agenda's text is in the family's Quark and in `C:\Users\BrandonReisen\quark-author\agenda\`, never in the repository.
-- **Where it is:** on `phase-4-wonder-wall`, pushed; the release follows at its own stop. Its migration `20261202000000_agenda` is on test (run 46833668944), and the 213 entries are on test.
+- **Where it is:** **`phase-4-wonder-wall` was released to `main` on 1 Dec 2026 at about 22:38 HST (`93e415a`, a fast-forward of 8 commits from `44898ba`).** The release's report is `docs/reports/2026-12-01-release-2.md`.
+  - Its migration `20261202000000_agenda` is on test (run 46833668944) and on live (M1, 22:38).
+  - The 213 entries are on test, and on live by `agenda:import:live` (M2, 22:38).
+  - Vercel's deploy completed at 22:39, and the migrations run on `main` (46843135548) was green and applied nothing.
+  - Live's `/parent/agenda` reads 213 entries, none set aside or marked.
+  - The branch is ahead of `main` only by this release's own records.
 - **Next:** the project's next slices, the record of what the boys have had and how they answered, then the writer given the vision, the agenda and the record (the brief's *Why*), for the chat. The chat's `docs/week-page-slice.md` still waits untracked.
 
 **Brandon's own Claude writes the boys' days** (closed 1 Dec 2026 at 18:14 by Brandon's `/wwc:release` at *Your look*, after one fix round; the bullet before the last of this list). Nothing the boys see changed.
@@ -338,6 +343,6 @@ Two kinds and no third: a planned stop the brief names, and an emergency stop of
   - **On test:** the 213 entries, by `agenda:import -- --replace`. Live gets the agenda as drafted, by `agenda:import:live`, at the release.
   - **New for testing:** `fixture -- sign-in [n]` (a one-time sign-in link for test's guardian n on the dev server) and `fixture -- agenda-forget <key>`.
   - **Tests:** 628; typecheck and build clean. **The look:** passed (`/wwc:release` at *Your look*, 22:29), after a first touch on grade 2's history ("these are very clear and easy to understand").
-  - **Spent:** no API money. Board row: *on hold*, waiting on the next release. Decisions in docs/08, "An agenda the lesson writer can draw on".
+  - **Spent:** no API money. Released to `main` on 1 Dec 2026 at about 22:38 (`93e415a`); the migration and the 213 entries went on live at the release's stop. Board row: *live*. Decisions in docs/08, "An agenda the lesson writer can draw on".
 
 Success for version one: both boys use it unprompted 4+ days a week, sessions of 15+ minutes of real engagement, recall from three weeks earlier without hints, under 30 minutes a week of parent time.

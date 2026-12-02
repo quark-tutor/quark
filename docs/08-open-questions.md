@@ -815,6 +815,27 @@ Raised at the look of `docs/week-without-hands-slice.md` (report `docs/reports/2
 
 ### Releases
 
+- **Released to `main`, 1 Dec 2026 (the second): An agenda the lesson writer can draw on** (*The family's own Claude
+  writes the week*), with the first 1 Dec release's own records.
+  - **What moved:** `main` went from `44898ba` to `93e415a` at about 22:38 HST, a fast-forward of 8 commits.
+  - **Who said so:** Brandon typed `/wwc:release` at the job's *Your look* (22:29), so the close ran first. He then typed
+    "Go" at the release's stop (22:37), the brief's stop 4. By the decision of 30 Nov, 22:13, the go took M1, the push,
+    M2a, M2 and M3, all run by Code.
+  - **M1** (22:38): `db:push:live -- --yes` applied `20261202000000_agenda.sql` alone, with "Finished supabase db
+    push.". The CLI also printed deprecation warnings (`--db-url`, two `auth.*` settings).
+  - **The migrations run on `main`:** 46843135548, green. Its live job ran the tests and the typecheck, found no secret,
+    and skipped "Push to the live database", as set.
+  - **Vercel:** "Deployment has completed" at 22:39 (production, `93e415a`).
+  - **M2a and M2** (22:38): `agenda:import:live -- --plan` printed the source, the 25 groups and the count (36, 39, 48,
+    51, 39; 213). Then `agenda:import:live` wrote "213 entries. The agenda now holds 213 from the source and 0 of the
+    family's own."
+  - **M3, live's pages read by script** (the picture timed out three times):
+    - `/parent/agenda` reads "213 entries from the source, 0 of your own. 0 set aside, 0 marked as mattering most.",
+      with the attribution line, the licence link and the grade tabs.
+    - `/parent` has *The agenda* after *Writing the days*.
+  - **What the boys see:** nothing new. No lesson, card or day was written, and no API money was spent.
+  - The row goes to *live*.
+
 - **Released to `main`, 1 Dec 2026: Brandon's own Claude writes the boys' days, and A Claude session writes one day, as a proof** (*The family's own Claude writes the week*), with the 30 Nov release's own records.
   - **What moved:** `main` went from `03c5cdf` to `44898ba` at about 18:28 HST, a fast-forward of 24 commits.
   - **Who said so:** Brandon typed `/wwc:release` at the job's *Your look* (18:14), so the close ran first. He then typed "Go" at the release's stop (about 18:27), the brief's stop 4. By the decision of 30 Nov, 22:13, the go took M1, the push and M2, all run by Code.
