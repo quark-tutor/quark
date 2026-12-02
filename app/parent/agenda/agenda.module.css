@@ -148,7 +148,11 @@
   display: none;
 }
 
-.change {
+.change > summary {
+  display: inline-block;
+}
+
+.change[open] {
   flex-basis: 100%;
 }
 
