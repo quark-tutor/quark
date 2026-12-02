@@ -91,7 +91,7 @@ const range = (days: number[]) => {
   for (let i = 1; i <= days.length; i++) {
     if (i < days.length && days[i] === days[i - 1] + 1) continue;
     const b = days[i - 1];
-    runs.push(a === b ? `${a}` : `${a} to ${b}`);
+    runs.push(a === b ? `${a}` : b === a + 1 ? `${a} and ${b}` : `${a} to ${b}`);
     a = days[i];
   }
   return runs.join(", ");
