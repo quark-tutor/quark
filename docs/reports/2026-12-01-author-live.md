@@ -407,3 +407,84 @@ About 8 minutes. The dev server on this laptop is running, against test.
 
 At the last stop, type `/wwc:close` to close and hold, or `/wwc:release` to close and release (stop 4's table is in stop
 1, *The release*); either, typed clean, is your go for the look; name a failure without it.
+
+**The look, 17:58: a fix round.** Brandon: "The look. Check 1: pass, "i changed the models a bit and they all saved". Check 2: the words are clear enough but leave room to misread; replace them with a calendar. Not released yet: two fixes, back to Your look." One, from Brandon, 1 Dec 2026: "all the writing leaves room for misinterpretation. we should just have a small calendar. if cards are already written for a day it has one color on it, if they're not written it's blank. for the cutoff date where API writes automatically a diamond or something". Under *Where the writing stands*, a small month calendar: written days filled with one color, days not written blank, today marked, the day the app starts writing on its own with a diamond; a short legend, and one line under it naming the cutoff's day and time and what the app's writing would cost; the last run line kept; the sentences it replaces go; the line on /parent and the --plan printout may stay as words. Two: what a day costs on the API follows the models and efforts set for the item flag and the gate (the page said $0.68 and the printout $0.82, and neither changed with the gate on Sonnet 5.5); both show one figure, worked out from the roles as set, saying which model it assumes.
+
+## Your look again, after fix round 1 (18:10)
+
+Check 1 of the look passed. Check 2 failed, and was replaced by the calendar. Check 3 had no word, so it is asked again.
+
+### What was fixed
+
+1. **A small calendar, in place of the sentences** (`app/parent/writing/calendar.tsx`; `calendar()` in
+   `core/curation/writing.ts`). It sits under *Where the writing stands*.
+   - It shows today's month, and each month after it up to the last day written or the diamond.
+   - A day whose cards are written is filled. A day with only some tiles written is filled lightly (it appears in the
+     legend only when one is shown). A day not written is blank, and today is ringed.
+   - The day the app starts writing on its own carries a red diamond. Days before today are greyed.
+   - A short legend sits under it.
+   - **One line names the cutoff's day and time, and what the app's writing would cost,** for example: "◆ Saturday 5
+     December, 1 am: the app starts writing week 7 on its own, the 12 short lessons it still lacks, then from 6 am on
+     Sunday 6 December each day not written. About $17 if you write none of it."
+   - Then the cost line (fix 2), and the last run line, kept. The sentences it replaces are gone from the page.
+     `/parent`'s line and the `--plan` printout stay as words.
+2. **One figure for a day's API money, from the roles as set.**
+   - `dayCost()` and `apiEstimate()` in `core/curation/author.ts` serve both the page and the printout. Each says which
+     model and effort it assumes for the gate and for the item flags.
+   - **The gate's cost a card, measured** on test with a new measures' tool, `npm run author -- gate-cost --week 7 --day 2
+     --n 8`. It runs the gate in memory on eight of a written day's cards, at every model and effort the page offers it,
+     and writes nothing. About 4,560 tokens in at every setting, and out:
+
+     | | low | medium | high | xhigh | max |
+     |---|---|---|---|---|---|
+     | Opus 5.5 | $0.0205 | **$0.0241** | $0.0251 | $0.0281 | $0.1515 |
+     | Sonnet 5.5 | $0.0104 | $0.0104 | $0.0128 | $0.0156 | $0.0913 |
+     | Haiku 5.5 | $0.0005 | $0.0006 | $0.0007 | $0.0008 | $0.0053 |
+
+     Opus 5.5 at medium matches live's runs ($0.024 a card). "The model's own" is medium on Opus and Haiku, and high on
+     Sonnet. The measure spent about $3.18 on test.
+   - **The item flags** are $0.0125 a new lesson on Opus 5.5 at medium (the proof's $0.05 for four). On any other setting
+     they scale as the gate's call does: it is the same kind of short reading call (an assumption, stated in the code).
+   - The old figures are gone: $0.68 on the page came from the app's past builds, and $0.82 in the printout was fixed.
+
+**Tests:** 607, all passing; typecheck and build clean. **API money this job:** about $4.21, all on test ($1.03 in the
+writing runs, about $3.18 in the measure).
+
+### My checks, taken again
+
+8. **The calendar says where the writing stands, true to test.**
+   - Where: test's `/parent/writing`, with week 6 (7 to 13 December) and week 7's days 1 and 2 (14 and 15 December)
+     written, and week 7 lacking 20 short lessons.
+   - See: December 2026 starting on a Tuesday; 7 to 15 filled; 1 ringed; the rest blank; a diamond on 12; the legend;
+     "◆ Saturday 12 December, 1 am: the app starts writing week 7 on its own, the 20 short lessons it still lacks, then
+     from 6 am on Sunday 13 December each day not written. About $17 if you write none of it."; the last run line.
+   - **Pass.** Picture: `C:\Users\BrandonReisen\quark-author\pictures\author-live\writing-calendar.png`.
+11. **The page and the printout show one figure, and it moves with the gate.**
+    - Where: test, with your settings of 17:47 (the gate on Sonnet 5.5 at medium, the item flag on Opus 5.5 at medium).
+    - See: the page's "about $0.38 … the gate on 32 cards (Sonnet 5.5, effort medium) and the item flags on 4 new lessons
+      (Opus 5.5, effort medium)", and the same $0.38 in `--plan`; and $0.82 with `--gate opus` for one run.
+    - **Pass,** word for word: the printout read "API money, about $0.38: the gate on 32 cards at about $0.0104 each
+      (Sonnet 5.5, effort medium) …", and with `--gate opus` "about $0.82 … at about $0.0241 each (Opus 5.5, effort
+      medium) … (changed for this run)".
+
+Checks 1 to 7, 9 and 10 stand: nothing they read was changed.
+
+**What live's page would show at the release** (Friday 4 December, if week 7's lessons are all in and nothing is
+written): December with 1 to 3 greyed, 4 ringed and filled, 5 and 6 filled, 7 onwards blank, and a diamond on Sunday 6;
+"◆ Sunday 6 December, 6 am: the app starts building week 7 on its own, each day not written: about $11 for the 7 days
+left."; and the cost line from the starting values: about $0.82, the gate and the item flags on Opus 5.5 at medium. Your
+changes of 17:47 are on test only.
+
+### Your look
+
+About 5 minutes. The dev server on this laptop is running, against test.
+
+1. Open http://localhost:3000/parent/writing. Does the calendar under *Where the writing stands* show you plainly which
+   days are written, which day is today, and the day the app starts writing on its own? On test, 7 to 15 December are
+   written and the diamond is on Saturday 12 December. **Pass □ Fail □ — if fail, what you saw**
+2. Run `npm run author:day -- --plan` in PowerShell in the quark folder, or open
+   `C:\Users\BrandonReisen\quark-author\plan-printout.txt`. Does it tell you plainly what the run will do, and as whom?
+   **Pass □ Fail □ — if fail, what you saw**
+
+At the last stop, type `/wwc:close` to close and hold, or `/wwc:release` to close and release (stop 4's table is in stop
+1, *The release*); either, typed clean, is your go for the look; name a failure without it.
