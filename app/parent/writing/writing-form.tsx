@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { saveWritingSettings, type WritingState } from "./actions";
 import styles from "./writing.module.css";
 
@@ -14,12 +14,22 @@ const start: WritingState = {};
 
 export function WritingForm({ days, daysMax, rows, efforts }: { days: number; daysMax: number; rows: RoleRow[]; efforts: string[] }) {
   const [state, action, pending] = useActionState(saveWritingSettings, start);
+  // Controlled, and sent by onSubmit rather than the form's action, so React does not reset the form after a save: what
+  // the form shows after a save is what was saved.
   const [models, setModels] = useState<Record<string, string>>(Object.fromEntries(rows.map((r) => [r.role, r.model])));
+  const [effortOf, setEffortOf] = useState<Record<string, string>>(Object.fromEntries(rows.map((r) => [r.role, r.effort])));
+  const [dayCount, setDayCount] = useState(String(days));
   return (
-    <form action={action}>
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => action(data));
+      }}
+    >
       <label className={styles.days}>
         Days a run writes when you give it no number
-        <input type="number" name="days" min={1} max={daysMax} defaultValue={days} className={styles.number} />
+        <input type="number" name="days" min={1} max={daysMax} value={dayCount} onChange={(e) => setDayCount(e.target.value)} className={styles.number} />
       </label>
       <div className={styles.roles}>
         {rows.map((r) => {
@@ -33,7 +43,7 @@ export function WritingForm({ days, daysMax, rows, efforts }: { days: number; da
               <div className={styles.pickers}>
                 <label className={styles.picker}>
                   Model
-                  <select name={`${r.role}.model`} defaultValue={r.model} className={styles.select} onChange={(e) => setModels({ ...models, [r.role]: e.target.value })}>
+                  <select name={`${r.role}.model`} value={models[r.role]} className={styles.select} onChange={(e) => setModels({ ...models, [r.role]: e.target.value })}>
                     {r.models.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}
@@ -43,7 +53,7 @@ export function WritingForm({ days, daysMax, rows, efforts }: { days: number; da
                 </label>
                 <label className={styles.picker}>
                   Effort
-                  <select name={`${r.role}.effort`} defaultValue={r.effort} className={styles.select}>
+                  <select name={`${r.role}.effort`} value={effortOf[r.role]} className={styles.select} onChange={(e) => setEffortOf({ ...effortOf, [r.role]: e.target.value })}>
                     {efforts.map((e) => (
                       <option key={e} value={e}>
                         {e === "default" ? `The model's own (${own})` : EFFORT_LABELS[e] ?? e}

@@ -204,6 +204,14 @@ async function ParentHome() {
       ) : null}
 
       <section className={styles.section}>
+        <h2>Writing the days</h2>
+        <p className={styles.muted}>Your own Claude writes the boys&rsquo; days on your subscription; the app writes only what you have not.</p>
+        <p className={styles.row}>
+          <Link href="/parent/writing">Set what a run does</Link>
+        </p>
+      </section>
+
+      <section className={styles.section}>
         <h2>Pictures and recordings</h2>
         <p className={styles.muted}>
           {content.count
