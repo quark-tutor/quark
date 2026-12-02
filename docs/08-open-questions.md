@@ -820,4 +820,5 @@ One line each, newest first: date, where, what happened, what was expected, file
 
 Reset on 1 December 2026: the 23 lines that stood here are in `docs/board-archive.md`.
 
+- 1 Dec 2026, `author:day` on a week with a theme: the session that writes a thread topic's layers is given no earlier days' layers, so each day would not carry on from the day before. Expected: what the app's own build gives it, the theme's earlier layers. No week since week 6 has a theme, so nothing is wrong yet. `scripts/author.mts` (`ideasPrompt(p.plan, slot, day, [])`). Small. (Written by the chat, from the author-live report.)
 - 1 Dec 2026, a Listen card's credit line on test (week 7, Monday 14 December, the chaconne in Holst's First Suite in E-flat): it reads "w: Gustav HolstThe President's Own Marine Band, Composed in 1909". Expected: the composer and the players as separate names a parent can read, with no stray "w:". The API's writer passes the same line. `core/content/credit.ts`, `creditProblem()`. Small. (Written by the chat, from the author proof's report.)

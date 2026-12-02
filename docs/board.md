@@ -24,6 +24,7 @@ is a path in this repository or a link; words alone have nothing to open.
 
 | Feature | Stage | Moved | Project | Depends on | Waiting on | Size | Where |
 |---|---|---|---|---|---|---|---|
+| An agenda the lesson writer can draw on — a private distillation of the Core Knowledge Sequence for grades 2 to 6, about 200 units, that the parents can read and make their own; the writer is not changed yet | building | 1 Dec 2026 | The family's own Claude writes the week | — | — | a slice | `docs/agenda-slice.md` |
 | Brandon's own Claude writes the boys' days — one command, run when he chooses, writes as many days as he asks into the real Quark on his subscription, and the API fills only what he has not written | live | 1 Dec 2026 | The family's own Claude writes the week | — | — | a slice | `docs/author-live-slice.md` |
 | A Claude session writes one day, as a proof: on test, with no API call for the writing, measured against the API's own cards | live | 1 Dec 2026 | The family's own Claude writes the week | — | — | a slice | `docs/author-proof-slice.md` |
 | The family's own Claude writes the week — the lessons, ideas and cards are written by Claude sessions on the parent's subscription, and the API is left with the gate, the judge and the Sunday fallback (Brandon, 1 Dec 2026: "shift off of API first, then tune what we can't shift") | project | 1 Dec 2026 | — | — | — | several slices | `docs/author-proof-slice.md`, *The process this job proves* |
